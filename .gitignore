@@ -15,3 +15,7 @@ apps/
 # App builds are 150-370 MB; GitHub rejects files over 100 MB
 *.apk
 *.aab
+
+# Per-environment settings (e.g. .env.staging); only the template is shared
+.env.*
+!.env.example

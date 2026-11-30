@@ -1,7 +1,9 @@
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+// TEST_ENV=staging (set in the shell) loads .env.staging instead of .env, so staging runs never pick up dev accounts.
+const envName = process.env.TEST_ENV;
+dotenv.config({ path: path.resolve(__dirname, '../../', envName && envName !== 'dev' ? `.env.${envName}` : '.env') });
 
 function optional(name: string, fallback = ''): string {
   return process.env[name] ?? fallback;
