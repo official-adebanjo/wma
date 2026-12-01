@@ -78,7 +78,12 @@ describe('Journeys › Borrowing', () => {
         await apply.uploadAll(await pushTestPdf());
         await apply.submitDocuments();
       }
-      const ratePct = new Decimal((await apply.interestRateText()).match(/([\d.]+)%/)![1]);
+      // 30 Nov (27 Nov build): the review showed "Interest Rate —" and a total of principal + fee only.
+      const rateText = await apply.interestRateText();
+      const rateMatch = rateText.match(/([\d.]+)%/);
+      if (!rateMatch) await apply.closeSheet().catch(() => undefined);
+      await expect(rateMatch ? 'interest rate shown' : `no interest rate on the quote ("${rateText}")`).toBe('interest rate shown');
+      const ratePct = new Decimal(rateMatch![1]);
       const total = await apply.totalRepayable();
       const lines = await apply.schedule();
       await apply.closeSheet();

@@ -1,14 +1,13 @@
 import { test, expect, Page } from '@playwright/test';
-import { ROUTES, addEvidence, btn, closeModal, open, stateButton } from './support';
+import { ROUTES, addEvidence, btn, closeModal, open, pageSize, pickFilter } from './support';
 
-/** Investment Management — current UI: status dropdown, "View" per row, detail page with Admin actions. */
+/** Investment Management — since the 30 Nov redesign: "Filter" panel (Status, Product), "View" per row, detail page with Admin actions. */
 const STATUSES = ['Active', 'Pending funding', 'Under review', 'Unlocked', 'Matured', 'Rolled over', 'Closed', 'Liquidated', 'Cancelled', 'Draft'];
 
 async function openFirstInvestment(page: Page, status?: string) {
   await open(page, ROUTES.investments);
   if (status) {
-    await page.getByRole('combobox', { name: 'Status filter' }).selectOption(status);
-    await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
+    await pickFilter(page, 'Status', status);
   }
   const view = btn(page, 'View').first();
   await view.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => undefined);
@@ -19,26 +18,24 @@ async function openFirstInvestment(page: Page, status?: string) {
 
 test.describe('Dev portal › Investment Management', () => {
   test('status filter: every status can be applied @smoke', async ({ page }) => {
-    await open(page, ROUTES.investments);
-    const filter = page.getByRole('combobox', { name: 'Status filter' });
     for (const s of STATUSES) {
-      await filter.selectOption(s);
-      await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
-      await expect(filter).toHaveValue(/.+/);
+      await open(page, ROUTES.investments);
+      await pickFilter(page, 'Status', s);
+      await expect(page.getByRole('table').or(page.getByText(/no investments/i)).first()).toBeVisible();
     }
   });
 
-  test('filter-by parameter and page size controls work @smoke', async ({ page }) => {
+  // 30 Nov redesign: the "Filter by parameter" dropdown became a Product filter; dates moved to "Select Range".
+  test('product filter, date range and page size controls work @smoke', async ({ page }) => {
     await open(page, ROUTES.investments);
-    for (const p of ['Product', 'User ID', 'Customer Email', 'Booking Date', 'Flagged', 'Status']) {
-      await page.getByRole('combobox', { name: 'Filter by parameter' }).selectOption(p);
-    }
+    await pickFilter(page, 'Product', 'Rosabon Win Big Note (RWIN)');
+    await expect(btn(page, 'Select Range')).toBeVisible();
     const next = btn(page, 'Next');
     if (await next.isEnabled().catch(() => false)) {
       await next.click();
       await btn(page, 'Previous').click();
     }
-    await page.getByRole('combobox', { name: 'Show:' }).selectOption('50 per page');
+    await pageSize(page).selectOption('50 per page');
   });
 
   test('search by customer name narrows the list @smoke', async ({ page }) => {
@@ -51,12 +48,13 @@ test.describe('Dev portal › Investment Management', () => {
   test('plan detail: summary sections, audit trail and admin actions are shown @smoke', async ({ page }) => {
     // Withdraw/top-up only apply to a live plan; the newest plan in the list may be cancelled or closed.
     await openFirstInvestment(page, 'Active');
-    // RTN is a one-off lump sum: no contribution plan and no top-up. RWIN and REAP have both.
-    const lumpSum = await page.getByText(/\(RTN\)/).first().isVisible();
-    for (const h of ['Summary', 'Customer', ...(lumpSum ? [] : ['Contribution plan']), 'Exit rules', 'What can happen next', 'Admin actions']) {
-      await expect(page.getByRole('heading', { name: h, exact: true })).toBeVisible();
+    // RTN is a one-off lump sum: no top-up. 30 Nov redesign: "Contribution plan", "Exit rules" and
+    // "What can happen next" became Payout schedule / Transactions / On-behalf withdrawals and top-ups.
+    const lumpSum = await page.getByText(/\(RTN\)|Fixed Investment/).first().isVisible();
+    for (const h of ['Summary', 'Customer', 'Admin actions']) await expect(page.getByRole('heading', { name: h, exact: true })).toBeVisible();
+    for (const h of [/^Payout schedule/, /^Transactions/, /^On-behalf withdrawals/, /^On-behalf top-ups/, /^Audit trail/]) {
+      await expect(page.getByRole('heading', { name: h })).toBeVisible();
     }
-    await expect(page.getByRole('heading', { name: /^Audit trail/ })).toBeVisible();
     for (const a of ['Withdraw on behalf', ...(lumpSum ? [] : ['Top up on behalf'])]) await expect(btn(page, a)).toBeVisible();
   });
 
@@ -81,22 +79,25 @@ test.describe('Dev portal › Investment Management', () => {
 
   test('create RWIN on behalf: evidence and reason are mandatory, then booked @creates', async ({ page }) => {
     await open(page, ROUTES.investments);
-    await btn(page, 'Create investment on behalf').click();
+    await btn(page, 'Create New Investment').click(); // renamed from "Create investment on behalf" (30 Nov)
+    await expect(page.getByRole('heading', { name: 'Create investment on behalf' })).toBeVisible();
     await page.getByRole('textbox', { name: 'Customer', exact: true }).fill('rfs19');
     await page.getByRole('button').filter({ hasText: /USMAN AHMADU/ }).first().click();
-    await page.getByRole('radio', { name: /RWIN 2\.0/ }).check();
-    await page.getByRole('textbox', { name: 'Plan name' }).fill('Adebanjo Test');
-    await page.getByRole('textbox', { name: /^Target amount/ }).fill('20000');
-    const tenor = page.getByRole('combobox', { name: 'Tenor (days)' });
+    // 30 Nov redesign: products are "Target Income - RWIN" etc.; no target amount; the deposit minimum is ₦50,000.
+    await page.getByRole('radio', { name: /Target Income - RWIN/ }).check();
+    await page.getByRole('textbox', { name: /^Plan name/ }).fill('Adebanjo Test');
+    const tenor = page.getByRole('combobox', { name: /^Tenor \(days\)/ });
     await tenor.selectOption({ index: 1 });
-    await page.getByRole('textbox', { name: /^Initial deposit/ }).fill('10000');
+    await page.getByRole('textbox', { name: /^Initial deposit/ }).fill('50000');
     await page.getByRole('checkbox', { name: 'Auto-rollover at maturity' }).check();
     await page.getByRole('checkbox', { name: 'Auto-rollover at maturity' }).uncheck();
-    // NOTE: current UI asks for a 1-day minimum holding acknowledgement; RWIN 2.0 spec says 30 days (absolute).
-    await page.getByRole('checkbox', { name: /minimum holding period/ }).check();
+    // Since 30 Nov the acknowledgement says 30 days, as the RWIN 2.0 spec requires (it said 1 day before).
+    await page.getByRole('checkbox', { name: /30-day minimum holding period/ }).check();
     await page.getByRole('radio', { name: /^Customer wallet/ }).check();
-    await page.getByRole('checkbox', { name: 'Customer accepted the product terms' }).check();
-    await page.getByRole('checkbox', { name: 'Flag prominently in the audit trail' }).check();
+    for (const c of [/^Customer accepted the product terms/, /^Flag .*audit trail/]) {
+      const box = page.getByRole('checkbox', { name: c });
+      if (await box.isVisible().catch(() => false)) await box.check();
+    }
 
     await btn(page, 'Create investment').click();
     await expect(btn(page, 'Create investment')).toBeVisible(); // blocked: no evidence / reason
@@ -116,7 +117,7 @@ test.describe('Dev portal › Investment Management', () => {
     if (await amount.isVisible().catch(() => false)) await amount.fill('30000');
     await addEvidence(page, 'EMAIL', "We're aware of this, thanks");
     await page.getByRole('textbox', { name: 'Reason for acting on behalf' }).fill('We received the request to test this today.');
-    await page.getByRole('checkbox', { name: /^Flag this withdrawal prominently/ }).check();
+    await page.getByRole('checkbox', { name: /^Flag this withdrawal/ }).check();
     await btn(page, 'Raise withdrawal').click();
     await expect(btn(page, 'Raise withdrawal')).toBeHidden();
   });
@@ -126,7 +127,7 @@ test.describe('Dev portal › Investment Management', () => {
     await btn(page, 'Top up on behalf').click();
     await page.getByRole('textbox', { name: /^Amount/ }).fill('40000');
     await page.getByRole('textbox', { name: 'Reason for acting on behalf' }).fill('Testing purpose');
-    await page.getByRole('checkbox', { name: /^Flag this top-up prominently/ }).check();
+    await page.getByRole('checkbox', { name: /^Flag this top-up/ }).check();
     await btn(page, 'Raise top-up').click();
     await expect(btn(page, 'Raise top-up')).toBeVisible(); // blocked without evidence
     await addEvidence(page, 'SUPPORT_TICKET', '1234567890');

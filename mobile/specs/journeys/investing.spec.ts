@@ -6,6 +6,8 @@ import { resetApp } from '../../screens/common/AuthScreens';
 import { GrowHomeScreen } from '../../screens/common/HomeScreens';
 import { GoalProjection, InvestProductEntry, RwinGoalFlow, messageAfter, redboxMessage } from '../../screens/common/JourneyScreens';
 import { WalletScreen } from '../../screens/common/WalletScreens';
+import Decimal from 'decimal.js';
+import { productConfig } from '../../../shared/config/env';
 
 /**
  * Investing journeys on the live dev build.
@@ -94,11 +96,17 @@ describe('Journeys › Investing', () => {
       if (!(await goal.isShown())) this.skip();
       await goal.start(goalName);
       projection = await goal.plan(100_000, '90 Days', 'Monthly');
-      const contributions = Math.round(projection.tenorDays / 30);
-      const total = projection.monthly.mul(contributions).plus(projection.interest);
-      // Whole goal = contributions + projected interest, to the kobo (allow ₦1 for rounding).
-      await expect(total.minus(projection.target).abs().lte(1)).toBe(true);
       await expect(projection.interest.gt(0)).toBe(true);
+      if (projection.monthly) {
+        const contributions = Math.round(projection.tenorDays / 30);
+        const total = projection.monthly.mul(contributions).plus(projection.interest);
+        // Whole goal = contributions + projected interest, to the kobo (allow ₦1 for rounding).
+        await expect(total.minus(projection.target).abs().lte(1)).toBe(true);
+      } else {
+        // Since 27 Nov the amount is invested up front: interest = amount × rate × days/365, net of WHT (Calculator Spec).
+        const expected = projection.target.mul(projection.ratePct).div(100).mul(projection.tenorDays).div(365).mul(new Decimal(100).minus(productConfig.whtRatePct)).div(100);
+        await expect(`₦${projection.interest.toFixed(2)}`).toBe(projection.interest.minus(expected).abs().lte(1) ? `₦${projection.interest.toFixed(2)}` : `₦${expected.toFixed(2)} (net of ${productConfig.whtRatePct}% WHT)`);
+      }
     });
 
     it(title('RWIN goal tenors match the product rate table', Tag.med, Tag.spec('RWIN2.0')), async function () {

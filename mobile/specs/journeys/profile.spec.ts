@@ -53,7 +53,7 @@ describe('Journeys › Profile (Tier 3 persona)', () => {
 
   it(title('next of kin can be saved', Tag.high, Tag.spec('KYCV4')), async () => {
     await openProfile('kin');
-    await profile.fillKin({ name: 'QA Test Kin', relationship: 'Brother', phone: '+2348000000001', address: '1 QA Close, Ikeja' });
+    await profile.fillKin({ name: 'QA Test Kin', relationship: 'Brother', phone: '+2348000000001', email: 'qa.kin@example.com' });
     const msg = await messageAfter(() => profile.saveKin());
     await openProfile('kin');
     const name = await (await driver.$$('//android.widget.EditText'))[0].getText();

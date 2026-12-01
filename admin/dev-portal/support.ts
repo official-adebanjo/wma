@@ -83,9 +83,13 @@ export function destructive(): void {
   test.skip(!DEV.destructive, 'Acts on existing records by position — set DEV_ALLOW_DESTRUCTIVE=1 to run');
 }
 
+/** Pages gone by the 30 November 2026 redesign (the route now redirects to Pending Approvals). */
+export const REMOVED_ON_30_NOV = [ROUTES.systemAlerts] as readonly string[];
+
 /** Opens a route with a full reload (clears any modal left open by hash-only navigation). */
 export async function open(page: Page, route: string): Promise<void> {
   test.skip(REMOVED_ON_3_NOV.includes(route), REMOVED_REASON);
+  test.skip(REMOVED_ON_30_NOV.includes(route), 'No longer in the portal: removed by the 30 November redesign (redirects to Pending Approvals)');
   await page.goto(`/${route}`);
   await page.reload();
   await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
@@ -100,6 +104,23 @@ export async function subNav(page: Page, link: string): Promise<void> {
 
 export function btn(page: Page, name: string | RegExp) {
   return page.getByRole('button', { name, exact: typeof name === 'string' });
+}
+
+/**
+ * 30 November redesign: list filters sit behind a "Filter" button as searchable dropdowns named
+ * "Status", "Product", "Tier". Opens the panel if needed and picks one option.
+ */
+export async function pickFilter(page: Page, name: string, option: string): Promise<void> {
+  const box = page.getByRole('combobox', { name, exact: true });
+  if (!(await box.isVisible().catch(() => false))) await btn(page, 'Filter').click();
+  await box.click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+  await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
+}
+
+/** The page-size dropdown ("Show:"). */
+export function pageSize(page: Page) {
+  return page.getByRole('combobox', { name: 'Show:' }).or(page.locator('select').filter({ hasText: '50 per page' })).first();
 }
 
 /** State filter buttons show counts: "Pending approval 3". */
@@ -123,7 +144,8 @@ export async function exportCsv(page: Page): Promise<void> {
 /** Evidence panel: Type combobox + reference + Add. */
 export async function addEvidence(page: Page, type: string, reference: string): Promise<void> {
   await page.getByRole('combobox', { name: 'Type', exact: true }).selectOption(type);
-  await page.getByRole('textbox', { name: /^Reference — ticket number/ }).fill(reference);
+  // 30 Nov: the reference box is labelled "Reference (ticket number, email subject, document ID)".
+  await page.getByRole('textbox', { name: /^Reference/ }).fill(reference);
   await btn(page, 'Add').click();
 }
 

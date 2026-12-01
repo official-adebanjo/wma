@@ -1,29 +1,30 @@
 import { test, expect } from '@playwright/test';
-import { ROUTES, btn, closeModal, open } from './support';
+import { ROUTES, btn, closeModal, open, pageSize, pickFilter } from './support';
 
-/** Loan Management — current UI: applications list with status filter, book-on-behalf modal, repayments drawer. */
+/** Loan Management — since the 30 Nov redesign: "Filter" panel (Status), "Book loan" modal, repayments drawer. */
 test.describe('Dev portal › Loan Management', () => {
   test('applications: status filter options apply @smoke', async ({ page }) => {
-    await open(page, ROUTES.loanApplications);
-    const filter = page.getByRole('combobox', { name: 'Filter by status' });
-    for (const s of ['Active', 'Approved', 'Pending', 'Overdue', 'Repaid', 'All statuses']) {
-      await filter.selectOption({ label: s });
-      await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
+    for (const s of ['Active', 'Approved', 'Pending', 'Overdue', 'Repaid', 'Declined', 'Rejected by customer']) {
+      await open(page, ROUTES.loanApplications);
+      await pickFilter(page, 'Status', s);
+      await expect(page.getByRole('table').or(page.getByText(/no (loan )?applications/i)).first()).toBeVisible();
     }
-    await page.getByRole('combobox', { name: 'Show:' }).selectOption('50 per page');
+    await pageSize(page).selectOption('50 per page');
   });
 
-  test('applications: search and refresh @smoke', async ({ page }) => {
+  // 30 Nov redesign: the Refresh button is gone; search narrows the list.
+  test('applications: search narrows the list @smoke', async ({ page }) => {
     await open(page, ROUTES.loanApplications);
     await page.getByRole('textbox', { name: 'Search', exact: true }).fill('IBRAHIM');
     await page.keyboard.press('Enter');
-    await btn(page, 'Refresh').click();
+    await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
     await expect(page.getByRole('heading', { name: 'Loan applications' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /IBRAHIM/ }).first()).toBeVisible();
   });
 
   test('Book loan on behalf: product list, quote fields, cancel without booking @smoke', async ({ page }) => {
     await open(page, ROUTES.loanApplications);
-    await btn(page, 'Book loan on behalf').click();
+    await btn(page, 'Book loan').click(); // renamed from "Book loan on behalf" (30 Nov)
     await expect(page.getByRole('heading', { name: 'Book a loan on behalf' })).toBeVisible();
     await page.getByRole('textbox', { name: 'Customer', exact: true }).fill('ibrahim');
     await page.getByRole('button').filter({ hasText: /IBRAHIM PETER/ }).first().click();
@@ -31,9 +32,9 @@ test.describe('Dev portal › Loan Management', () => {
     expect(await product.locator('option').count()).toBeGreaterThan(1);
     await product.selectOption({ index: 1 });
     await page.getByRole('textbox', { name: /^Amount/ }).fill('500000');
-    await page.getByRole('spinbutton', { name: /^Duration/ }).fill('6');
-    await expect(page.getByRole('spinbutton', { name: /^Interest rate/ })).toBeVisible();
-    await expect(page.getByRole('spinbutton', { name: /^Penalty interest rate/ })).toBeVisible();
+    await page.getByLabel(/^Duration/).fill('6');
+    await expect(page.getByLabel(/^Interest rate/)).toBeVisible();
+    await expect(page.getByLabel(/^Penalty interest rate/)).toBeVisible();
     // Deliberately not clicking "Book loan" — a re-run must never book a real loan.
     await btn(page, 'Cancel').click();
     await expect(page.getByRole('heading', { name: 'Book a loan on behalf' })).toBeHidden();

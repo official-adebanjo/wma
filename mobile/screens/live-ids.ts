@@ -65,18 +65,19 @@ export const LIVE_IDS: Record<string, string> = {
 
   // Grow tab: "Your investments", TOTAL WORKING CAPITAL, product cards, Active Plans (n).
   // In Appium's tree the "investment-list-card" node is an empty sibling of its content, so anchor on the title.
+  // Titles are the admin product names: "Rosabon Win Note (RWIN)" before, "Rosabon Win Big Note" since 27 Nov.
   'grow.home.screen': 'text:GROW YOUR ASSETS',
   'grow.home.totalCapital': '//android.widget.TextView[@text="TOTAL WORKING CAPITAL"]/following-sibling::android.widget.TextView[1]',
   'grow.home.accrued': '//android.widget.TextView[contains(@text,"accrued interest this cycle")]',
-  'grow.home.tile.rwin': '//android.widget.TextView[contains(@text,"(RWIN)")]',
-  'grow.home.tile.reap': '//android.widget.TextView[contains(@text,"(REAP)")]',
-  'grow.home.tile.rtn': '//android.widget.TextView[contains(@text,"(RTN)")]',
-  'grow.home.tile.rwin.metric': '//android.widget.TextView[contains(@text,"(RWIN)")]/following-sibling::*[@resource-id="status-badge"][1]/android.widget.TextView',
-  'grow.home.tile.reap.metric': '//android.widget.TextView[contains(@text,"(REAP)")]/following-sibling::*[@resource-id="status-badge"][1]/android.widget.TextView',
-  'grow.home.tile.rtn.metric': '//android.widget.TextView[contains(@text,"(RTN)")]/following-sibling::*[@resource-id="status-badge"][1]/android.widget.TextView',
-  'grow.home.tile.rwin.open': '//android.widget.TextView[contains(@text,"(RWIN)")]/following-sibling::*[@content-desc="View full details"][1]',
-  'grow.home.tile.reap.open': '//android.widget.TextView[contains(@text,"(REAP)")]/following-sibling::*[@content-desc="View full details"][1]',
-  'grow.home.tile.rtn.open': '//android.widget.TextView[contains(@text,"(RTN)")]/following-sibling::*[@content-desc="View full details"][1]',
+  'grow.home.tile.rwin': '//android.widget.TextView[(contains(@text,"(RWIN)") or (contains(@text,"Win ") and contains(@text,"Note")))]',
+  'grow.home.tile.reap': '//android.widget.TextView[(contains(@text,"(REAP)") or contains(@text,"Earning Plan"))]',
+  'grow.home.tile.rtn': '//android.widget.TextView[(contains(@text,"(RTN)") or contains(@text,"Treasury Note"))]',
+  'grow.home.tile.rwin.metric': '//android.widget.TextView[(contains(@text,"(RWIN)") or (contains(@text,"Win ") and contains(@text,"Note")))]/following-sibling::*[@resource-id="status-badge"][1]/android.widget.TextView',
+  'grow.home.tile.reap.metric': '//android.widget.TextView[(contains(@text,"(REAP)") or contains(@text,"Earning Plan"))]/following-sibling::*[@resource-id="status-badge"][1]/android.widget.TextView',
+  'grow.home.tile.rtn.metric': '//android.widget.TextView[(contains(@text,"(RTN)") or contains(@text,"Treasury Note"))]/following-sibling::*[@resource-id="status-badge"][1]/android.widget.TextView',
+  'grow.home.tile.rwin.open': '//android.widget.TextView[(contains(@text,"(RWIN)") or (contains(@text,"Win ") and contains(@text,"Note")))]/following-sibling::*[@content-desc="View full details"][1]',
+  'grow.home.tile.reap.open': '//android.widget.TextView[(contains(@text,"(REAP)") or contains(@text,"Earning Plan"))]/following-sibling::*[@content-desc="View full details"][1]',
+  'grow.home.tile.rtn.open': '//android.widget.TextView[(contains(@text,"(RTN)") or contains(@text,"Treasury Note"))]/following-sibling::*[@content-desc="View full details"][1]',
   'grow.home.activePlans.header': 'android=new UiSelector().textStartsWith("Active Plans")',
   // Row content-desc: "<name> (<PRODUCT_CODE>), ₦<amount>, Next Payout: <n> days, <rate>% p.a."
   'grow.home.activePlan.row': 'rid:active-plan-row',
@@ -109,7 +110,7 @@ export const LIVE_IDS: Record<string, string> = {
   'grow.tierGate': 'text:Upgrade Your Account',
   'grow.tierGate.message': 'android=new UiSelector().textContains("isn\'t available on your current tier")',
   'rwin.product.screen': 'text:Rates based on Tenure',
-  'rwin.product.newGoal': '~New Goal',
+  'rwin.product.newGoal': '//*[@content-desc="New Goal" or @content-desc="New Investment"]', // "New Investment" since 27 Nov
   // RWIN goal creation: 01 name → 02 amount, tenor, payment preference → 03 summary + T&Cs → "Goal created!"
   'rwin.create.step': 'android=new UiSelector().textMatches("0[1-3] / 03")',
   'rwin.create.name.input': 'rid:form-text-input',
@@ -118,9 +119,10 @@ export const LIVE_IDS: Record<string, string> = {
   'rwin.create.summary': 'text:Goal Summary',
   'rwin.create.terms': 'rid:checkbox',
   'rwin.create.submit': '~Create Goal',
-  'rwin.create.success': 'text:Goal created!',
-  'rwin.create.success.note': 'android=new UiSelector().textStartsWith("Your first debit of")',
-  'rwin.create.viewGoal': '~View Goal',
+  // 27 Nov build: "Investment confirmed!" / "View Investment" instead of "Goal created!" / "View Goal".
+  'rwin.create.success': 'android=new UiSelector().textMatches("Goal created!|Investment confirmed!")',
+  'rwin.create.success.note': 'android=new UiSelector().textMatches("^Your (first debit of|₦).*")',
+  'rwin.create.viewGoal': '//*[@content-desc="View Goal" or @content-desc="View Investment"]',
   'rwin.goal.topUp': '~Top Up Goal',
   'rwin.goal.delete': '~Delete Goal',
   'rwin.goal.deleteConfirm': '//*[@resource-id="confirm-modal"]//*[@content-desc="Delete Goal"] | (//*[@content-desc="Delete Goal"])[2]',
@@ -152,7 +154,9 @@ export const LIVE_IDS: Record<string, string> = {
   // Settings and Profile (Personal Info. / Next of Kin / Employment Info. tabs)
   'settings.screen': '//*[@resource-id="screen-header"] | //android.widget.TextView[@text="Settings"]',
   'settings.profile': '~Profile',
+  // The row sits behind the bottom tab bar until scrolled (27 Nov build), so scroll it into view first.
   'settings.logout': '~Log out',
+  'settings.logout.confirm': 'rid:android:id/button1',
   'profile.tab.personal': '~Personal Info.',
   'profile.tab.kin': '~Next of Kin',
   'profile.tab.employment': '~Employment Info.',
@@ -163,8 +167,9 @@ export const LIVE_IDS: Record<string, string> = {
   'profile.address.state': '~Select state',
   'profile.address.city': '~Select City',
   'profile.address.done': '~Done',
-  'profile.kin.relationship': '~Select relationship',
-  'profile.kin.save': '~Save Next of Kin',
+  // Shows "Select relationship" until one is saved, then the saved value.
+  'profile.kin.relationship': '//android.widget.TextView[@text="Relationship"]/following-sibling::android.view.ViewGroup[1]',
+  'profile.kin.save': '//*[@content-desc="Save Next of Kin" or @content-desc="Save Changes"]', // "Save Changes" since 27 Nov
   'profile.employment.jobTitle': '(//android.widget.TextView[@text="Job Title"]/following::android.widget.EditText)[1]',
   'profile.employment.save': '~Save Changes',
 

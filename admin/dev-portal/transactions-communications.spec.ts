@@ -16,20 +16,18 @@ test.describe('Dev portal › Transactions & Ledger', () => {
     await closeModal(page);
   });
 
-  // Rebuilt on 19 Nov: date range + page size + Refresh; the old Type/Category/Status/Channel/Provider
-  // filters, search box and Export CSV are gone.
+  // Rebuilt on 19 Nov; 30 Nov redesign: the From/To boxes and Refresh became "Filter" and "Select Range" buttons,
+  // and amounts are shown without kobo (₦500, ₦999,964.14).
   test('Transaction monitor: lists transactions with a date range and page size @smoke', async ({ page }) => {
     await open(page, ROUTES.ledger);
     const main = page.getByRole('main');
     for (const col of ['DATE', 'TRANSACTION ID', 'TYPE', 'CATEGORY', 'DESCRIPTION', 'AMOUNT', 'BALANCE AFTER']) {
       await expect(main.getByText(new RegExp(`^${col}$`, 'i')).first()).toBeVisible(); // upper-cased by CSS
     }
-    await expect(main.getByLabel('From')).toBeVisible();
-    await expect(main.getByLabel('To')).toBeVisible();
-    await main.getByRole('combobox').last().selectOption({ label: '20 per page' });
-    await btn(page, 'Refresh').click();
+    await expect(btn(page, 'Filter')).toBeVisible();
+    await main.locator('select').last().selectOption({ label: '20 per page' });
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
-    await expect(main.getByText(/₦[\d,]+\.\d{2}/).first()).toBeVisible();
+    await expect(main.getByText(/₦[\d,]+(\.\d{2})?/).first()).toBeVisible();
   });
 
   test('ledger sub-pages load @smoke', async ({ page }) => {

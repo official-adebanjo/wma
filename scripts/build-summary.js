@@ -104,6 +104,15 @@ const FINDINGS = [
     expected: 'Each time an admin reveals private details, it should appear in that customer’s audit history.',
   },
   {
+    match: /Directory: tier and status filters/,
+    title: 'Filtering the customer directory by tier shows an empty list',
+    severity: 'Medium',
+    owner: 'Engineering (admin portal)',
+    impact: 'Staff can’t list the customers on a tier, for example to follow up Tier 3 upgrades; the page says there are matches but shows none.',
+    saw: '30 November, Customer Management → Directory → Filter → Tier: Tier 3. The table says “No customers match these filters” while the footer says “Showing 1–9 of 9 items”. The staff API returns the 9 Tier 3 customers for the same filter (GET /api/v3/users/filter?tier=TIER_THREE).',
+    expected: 'The table should list the customers the filter finds, matching the count under it.',
+  },
+  {
     match: /rates and fees are stored in percent/,
     // Corridor values are entered in the admin portal: a set-up item, listed in CONFIG_REVIEW, not a problem.
     setUp: true,
@@ -270,6 +279,8 @@ const ADMIN_JOURNEYS = {
 const ADMIN_CHANGES = {
   since: '30 October',
   items: [
+    ['30 November: portal redesign; automated checks updated and re-run', 'The portal’s lists were redesigned: status, product and tier filters now sit behind a “Filter” button, dates behind “Select Range”, and the Refresh buttons are gone. “Create investment on behalf” is now “Create New Investment” and “Book loan on behalf” is “Book loan”. The investment on-behalf form now offers “Target Income – RWIN”, “Target Savings – REAP” and “Fixed Investment – RTN”, drops the target amount, sets a ₦50,000 minimum deposit and asks for the 30-day minimum holding period that the RWIN 2.0 specification requires (it said 1 day before). The investment detail page now shows Payout schedule, Transactions and On-behalf withdrawals and top-ups. System alerts was removed (the link now opens Pending Approvals), and Export CSV is gone from the customer directory. The automated checks were updated to match; the customer checks now open the Tier 3 test customer by ID instead of a sample customer who is no longer listed, and the name-change check stops before submitting. New problem: filtering the directory by tier shows an empty table (see “Problems found”).'],
+    ['30 November: product access by KYC tier set to the specifications', 'Under Tiering & KYC → Tiers, as agreed with the QA lead: Tier 1 can now take only Nano among loans (Personal and Public Sector removed) and gets all three active investments (Rosabon Win Big Note and Rosabon Treasury Note added to Rosabon Earning Plan); Tiers 2 and 3 keep Nano, Payday, Personal and Public Sector and every investment. The four retired loan products (nano-, payday-, personal- and public-sector-loan-v2) were removed from every tier, so applications for them are now refused (“Please upgrade your account”); the three retiring investments stay attached because customers may still hold plans in them. The tier editor shows those retiring investments as bare numbers (“8”, “10”, “11”) instead of names. Note: the Tier 1 test customer is now Tier 3, so the Tier 1 rule could not be checked with it.'],
     ['25 November (night): full re-run attempted; results not used', 'The full admin run took 28 minutes (about 10 normally): 35 passed and 32 failed, almost all with empty pages or time-outs. Opened by hand straight after, every portal page stayed on “Loading…” because each staff call took about 4 seconds that night. So the 23 November results are still shown. Two of the failures are real and already listed: the loan repayments page gets a server error (the deleted customer’s loans, see the API section) and the corridor values (see “Admin set-up to review”).'],
     ['25 November: additional-document requests tested end to end (Personal and Public Sector)', 'Reported as never having worked before. It now works from request to submission, with two problems (see “Problems found”). On a Personal (#241) and a Public Sector (#242) test application: “Request documents” opens a dialog with the application summary, the eight document types, search and “Select all”, and its button names the count (“Request 2 documents”); the request is saved (it took several seconds on a slow dev) and the customer gets an in-app “Action Required — We require additional documentation to proceed with your loan” (it doesn’t say which documents or which loan). The customer sees the requested documents as outstanding; sending only some of them is refused (“Upload every requested document before submitting”); sending all of them is recorded with its time, and another customer can’t see the request. Problems: before the customer replies, the portal already lists their old files as the requested documents, and the submitted files replace the customer’s earlier files of the same type. The app side could not be checked on 25 November: the test emulator could not reach the dev back end (its name lookup failed), so the customer’s part was done through the API the app uses. Both test applications were declined afterwards.'],
     ['24 November (afternoon): address verification retested; Tier 1 limits set to the specification', 'Address Verification under Customer Management now loads without server errors and lists the 31 pending verifications with a status filter; its “Processed” time and “Not started” filter are wrong (see “Problems found”). Tier 1 limits changed to the KYC specification as asked: max single deposit ₦1,000,000 → ₦300,000; daily limit ₦20,000 (already right). The ₦6,000,000 balance cap could not be removed — the back end ignores an empty value (see “Admin set-up to review”).'],
@@ -327,6 +338,7 @@ const MOBILE_FINDINGS = [
     severity: 'High',
     owner: 'Engineering (mobile app and loans)',
     impact: 'Customers cannot see their monthly repayments before applying for a Personal loan; the review screen only shows the total.',
+    status: 'Re-checked 30 November on the 27 November build (code 98): worse — the review now shows “Interest Rate —” and ₦101,000 to repay (₦100,000 plus the ₦1,000 fee, no interest at all), so the automated check stops there. The Personal loans applied for through the API that day were also saved with no interest rate (interestRate null), although the product’s active rate variant sets 8.5% a month for loans under 36 months.',
     saw: 'Tier 3 test account, Adebanjo Personal, ₦100,000 over 3 months: after the three documents are uploaded, the review screen shows 8.5% a month, a ₦1,000 management fee and ₦126,500 to repay, but tapping “See Breakdown” next to “Estimated Monthly Pay” does nothing (watched for 30 and 60 seconds by hand, and 45 seconds by the automated check). The breakdown opened normally on 2 and 3 November. Reaching the review screen took 9 seconds once and over 20 seconds another time.',
     expected: 'The breakdown should list each month’s repayment, adding up to the total repayable.',
   },
@@ -456,6 +468,7 @@ const MOBILE_FINDINGS = [
     severity: 'Medium',
     owner: 'Engineering (mobile app and payments)',
     impact: 'Customers cannot add money by card, so they cannot fund investments or repayments that way.',
+    status: 'Re-checked by hand 30 November (27 November build): for a customer with no saved card “Pay ₦…” stays greyed out, and “Add New Card” does nothing — no Paystack page, no message, nothing in the app log. A customer with a saved card sees it listed and Pay is enabled (not pressed, to avoid a real charge).',
     saw: 'Fund → Card Payment → entering an amount and tapping “Pay ₦…” does nothing — no card form and no message.',
     expected: 'The card payment page (Paystack) should open.',
   },
@@ -483,6 +496,14 @@ const MOBILE_FINDINGS = [
 
 /** Problems seen during the mobile run that no automated check covers yet (from the app’s own error log). */
 const MOBILE_EXTRA_FINDINGS = [
+  {
+    title: 'A new RWIN investment is shown as active and earning although nothing was paid in',
+    severity: 'High',
+    owner: 'Engineering (mobile app and investments)',
+    impact: 'Customers are told their money is invested and earning interest when no money has been taken and the plan is only waiting for funding, so they may never fund it and expect interest that will not come.',
+    saw: '30 November, 27 November build, Tier 1 test account: Grow → Rosabon Win Big Note → New Investment, ₦100,000 for 90 days, terms accepted, “Create Goal”. The app showed “Investment confirmed! Your ₦100,000 Rosabon Win Big Note is now active and earning interest”, and the plan page “Total amount placed” with “Day 0/90”. The server saved the plan as PENDING_FUNDING with a principal of ₦0, and nothing was taken from the wallet. The two test plans made this way (#123, #124) were cancelled straight after.',
+    expected: 'Either take the amount from the wallet (or ask how to pay) when the plan is created, or say clearly that the plan is waiting for funding and how to fund it; never call an unfunded plan active.',
+  },
   {
     title: 'Send money shows a fee and stamp duty that are not charged, and the two screens disagree',
     severity: 'Medium',
@@ -733,6 +754,7 @@ const MOBILE_JOURNEYS = {
 const MOBILE_CHANGES = {
   since: '3 November',
   items: [
+    ['30 November: new build (27 November, code 98) tested; checks updated', 'The app was tested on the 27 November build. Grow now shows the admin product names (“Rosabon Win Big Note”, “Rosabon Earning Plan”, “Rosabon Treasury Note”) without the (RWIN)/(REAP)/(RTN) codes and lists active plans by product slug, so the checks now match by product family. The RWIN flow’s button is now “New Investment”, step 2 no longer asks how often to save (one 90-day tenor, ₦50,000 minimum, interest shown after 10% WHT, which adds up), and the end screen says “Investment confirmed!” — although the plan is only waiting for funding (see “Problems found”). The Next of Kin form asks for an optional email instead of an address and its button says “Save Changes”. “Log out” works: the row sits under the bottom tab bar until the page is scrolled, and the app now asks “Are you sure you want to log out?”; the check scrolls and confirms. Signing in with 080… reached the passcode in 5 seconds by hand (52 seconds during the morning run), while +234… is still refused. The Personal loan quote now shows no interest at all, and card funding still does nothing for a customer without a saved card (see “Problems found”). The emulator now uses Google’s DNS server, because this network’s own DNS server doesn’t answer.'],
     ['25 November (night): full re-run attempted; results not used', 'The automated app checks were run again on the 23 November build (still the latest). Every sign-in took 33–53 seconds against a 30-second limit because the dev back end was slow that night, and a second Appium server left running for checks by hand kept stopping the test driver, so almost every check failed before reaching the app. Those results are kept aside and the 23 November results are still shown. Before the run, the test emulator was restarted (with the owner’s agreement) because it could no longer look up the dev server’s name; it now uses the office DNS server.'],
     ['24 November: wallet tickets checked by hand; no new build', 'No new app build was supplied, so the 23 November build (code 97) is still the one tested. The wallet tickets (720, 739, 741–743) were checked by hand on it: account number, funding, balance and sending money (see “What we tried by hand” and “Problems found”). The automated app checks were not re-run because the dev back end kept going down; the 23 November results are still shown.'],
     ['23 November: new build (code 97) re-run, and the new products booked', 'Tested the 23 November build (version 1.1.55, code 97). It is the first build made for the test emulator\'s processor (x86_64), so it installed as it is and runs at normal speed. The version name still has not changed. Results: 24 passed, 8 problems, 23 not run. The sign-in, profile and borrowing checks were run a second time because the dev API was unstable during the first run (it stopped answering several times today); a check counts as passed if it passed on either try. Fixed or no longer seen: employment details and home address save correctly again (they failed only while the API was down). The build removed the hidden label the checks used to recognise the passcode screen; the check now uses the screen title, and a 080… number reaches the passcode screen (under 3 seconds by hand, but 53 seconds during the slow-API run). Still not fixed: +234… numbers are refused (“Please enter a valid email or phone number”), next of kin (“City cannot be empty”), card funding, Log out, Tier 3 shows 2/3 identity steps, RWIN tenors outside the rate table (old RWIN product), and top-up does nothing. The Personal loan quote check could not read an interest rate on the quote screen (the text has no “%” figure); not yet confirmed by hand. The Borrow tab now lists only the four Adebanjo loans, and Grow only the three Adebanjo investments, after the admin clean-up. The new Adebanjo REAP, RWIN and RTN were booked by hand with the Tier 1, 2 and 3 accounts, and the in-app notifications were checked (see “Problems found”).'],
@@ -880,7 +902,10 @@ function readMobile() {
     for (const line of fs.readFileSync(path.join(mobileResultsDir, f), 'utf8').split('\n')) {
       if (!line.trim()) continue;
       const r = JSON.parse(line);
-      byKey.set(`${r.file}|${r.suite}|${r.title}`, r); // a retried test keeps its last result
+      // A retried or re-run test keeps its latest result (files are read in name order, not time order).
+      const key = `${r.file}|${r.suite}|${r.title}`;
+      const prev = byKey.get(key);
+      if (!prev || !r.at || !prev.at || new Date(r.at) >= new Date(prev.at)) byKey.set(key, r);
     }
   }
   if (!byKey.size) return null;
@@ -1429,6 +1454,7 @@ const apiAreaName = (tag) => (tag === 'lead-api-resource' ? 'Leads' : tag.replac
 
 /** What the latest backend update changed, written up after each re-run (shown above the live comparison). */
 const API_UPDATES = [
+  ['30 November: full re-run and loan retest — Nano is fixed, nothing else reported is', 'Full run: 144 passed, 19 problems (13 not run). Nano applications are fixed: they answer at once and are paid out again (no more time-outs). Still open: any customer can read every customer’s loan applications; Nano, Personal and Payday still accept amounts and tenors outside the product settings and approve out-of-range amounts with no workflow; a missing loan length still crashes the server; the repayment collections list still fails (500), and credit reports fail for the newest loans. New: the overdue-loans list now answers a customer with a server error (500) instead of the data. Retired loan products are now refused, after the KYC tiers were set (see the admin section). The Tier 1 test customer turned out to be Tier 3 with employment details, so its Public Sector and Payday applications being accepted is expected; the Public Sector gate and the Payday tier rule need a real Tier 1 account to retest. Test loans #262–#275 were closed straight after.'],
   ['25 November (night): full re-run', 'Run after dev recovered (no slow answers, 2.9 minutes): 145 passed, 19 problems — the same as that morning apart from two. The loan repayment collections list still fails with a server error (see “Loans of a deleted customer break the staff loan list and the repayment collections”), and the list of account freezes (GET /api/v3/account-controls) now returns a review date as a list of numbers instead of text — probably a freeze added that day. These are the automatic results now shown.'],
   ['25 November (midday): API retested after the team’s changes — nothing reported today is fixed yet', 'Full re-run plus a repeat of the morning’s loan checks. Dev was slow throughout (about 3 seconds even for the country list, and some answers took 30 seconds), so the automatic results shown are still the morning’s; once the slow answers were repeated, only two new failures remained, both below. Still open: any customer can read every customer’s loan applications; Personal and Payday still accept amounts, tenors and retired products outside the product settings, and approve out-of-range amounts with no workflow; Personal still doesn’t check time in employment; a missing loan length still crashes the server; the two newest loans (#232, #233, from two new customers) again have credit score 569, a skipped bank check marked as passed, and credit reports that fail. Still working: the Public Sector gate, the Payday tier rule and salary cap, the purpose list. New: Nano applications time out after about a minute, and three loans whose customer was removed now break the staff loan list and the repayment collections (see “Problems found”). Test loans #234–#240 were closed straight after.'],
   ['25 November: loan pre-eligibility and basic underwriting retested (ticket 539)', 'Sent loan applications that the product rules should refuse, as the Tier 1 and Tier 3 test customers; every test loan was closed straight after (#222–#231, with the dev “mark as paid” shortcut or a decline). Working: the Public Sector pre-eligibility gate refuses a customer with no age, service or salary details (“You are not eligible to take this loan”); Payday refuses a Tier 1 customer (“Please upgrade your account”) and caps the amount at half the salary (₦250,000 for a ₦500,000 salary); a purpose the product doesn’t offer is refused; a customer with a loan running can’t take another. Not working: the products’ amount and tenor limits, retired products, and Personal’s minimum time in employment are not checked; loans outside every approval workflow’s range are approved automatically; and a missing loan length crashes the server. Also found: any customer can read every customer’s loan applications. See “Problems found” for all five. The automatic checks now treat the all-loans list as staff-only. Side effect on dev: the three Nano test loans paid ₦51,810 into the Tier 3 test wallet, and “mark as paid” closed them without taking it back.'],
@@ -1612,7 +1638,7 @@ function readApi() {
   findings.push({
     area: 'API', owner: 'Engineering (backend) and Security', severity: 'Critical',
     title: 'Any customer can read every customer’s loan applications',
-    status: 'Retested 25 November (midday), after the team’s changes: still open. The all-loans list (now 175 loans) still answers a customer sign-in, and the Tier 1 test customer can still open the Tier 3 test customer’s loan #230 and another customer’s #217 by number.',
+    status: 'Retested 30 November: still open (the automatic check still gets the all-loans list with a customer sign-in). Retested 25 November (midday), after the team’s changes: still open. The all-loans list (now 175 loans) still answers a customer sign-in, and the Tier 1 test customer can still open the Tier 3 test customer’s loan #230 and another customer’s #217 by number.',
     impact: 'Every borrower’s name, loan amounts, status and credit score are open to any signed-in customer — a data-protection breach if it reached production.',
     saw: '25 November: signed in as the Tier 1 or the Tier 3 test customer, GET /api/v3/loan-applications (“Get all loans”) returns all 163 loan applications of 16 customers — each with the customer’s full name, amount, status, credit score and dates — not only the caller’s own. GET /api/v3/loan-applications/{id} also returns another customer’s loan by its number: the Tier 1 test customer, whose only loan is #58, read loan #221. The app has its own endpoints for this (GET /api/v3/loan-applications/my, /my-active, /my-recent), which correctly return only the caller’s loans. The automatic checks had treated the all-loans list as a customer endpoint; from 25 November they treat it as staff-only.',
     expected: 'The all-loans list should be staff-only (403 for a customer), and a customer asking for a loan that isn’t theirs should get 403 or 404.',
@@ -1620,7 +1646,7 @@ function readApi() {
   findings.push({
     area: 'API', owner: 'Engineering (backend, loans)', severity: 'High',
     title: 'Loan applications ignore the product’s amount and tenor limits, and loans outside every approval range are approved automatically',
-    status: 'Retested 25 November (midday): unchanged for Personal and Payday — ₦31,000,000, ₦50,000 and 5 months on Personal, ₦5,000 and 7 days on Payday, and the retired payday-loan-v2 were all accepted again (#234–#239, closed straight after), and the out-of-range amounts were again APPROVED with no workflow. Nano could not be retested: every Nano application now times out (see “Nano loan applications time out”).',
+    status: 'Retested 30 November (#262–#275, all closed): unchanged — Nano accepted ₦1,000, ₦60,000 and 10 days and paid them out; Personal accepted 5 months, ₦31,000,000 and ₦50,000 (the last two APPROVED with no workflow); Payday accepted ₦5,000 and 7 days. Retired products are now refused (the retired loans were removed from the KYC tiers). Retested 25 November (midday): unchanged for Personal and Payday — ₦31,000,000, ₦50,000 and 5 months on Personal, ₦5,000 and 7 days on Payday, and the retired payday-loan-v2 were all accepted again (#234–#239, closed straight after), and the out-of-range amounts were again APPROVED with no workflow. Nano could not be retested: every Nano application now times out (see “Nano loan applications time out”).',
     impact: 'Customers can borrow more or less than a product allows, for lengths it doesn’t offer, or on retired products — and some of these loans are approved, or paid out, with no staff review.',
     saw: '25 November (ticket 539), applications sent as the Tier 3 test customer, each closed straight after (loans #222–#230). Adebanjo Nano (₦5,000–₦50,000; 3, 7, 14 or 30 days) accepted ₦1,000 and ₦60,000 for 7 days and ₦5,000 for 10 days; all three were approved and paid out at once (₦785, ₦47,100 and ₦3,925 after fees). Adebanjo Personal (₦100,000–₦30,000,000; 3, 6, 9, 12, 18 or 24 months) accepted ₦31,000,000 for 12 months and ₦50,000 for 3 months, both APPROVED with no approval workflow (the Personal workflow covers ₦100,000–₦30,000,000), and ₦200,000 for 5 months (sent to the workflow). Adebanjo Payday (₦10,000–₦500,000; 30 days) accepted ₦5,000, APPROVED with no workflow (its workflow covers ₦50,000–₦5,000,000), and 7 days (sent to the workflow). The retired payday-loan-v2 product still accepted an application and approved it. Every one of these loans got credit score 569, and the Nano loans were paid out although the account is classed “poor-performing repeat”.',
     expected: 'Refuse amounts and tenors outside the product’s settings and applications for retired products. Never approve a loan without an approval step: anything outside every workflow’s range should go to staff review.',
@@ -1628,7 +1654,7 @@ function readApi() {
   findings.push({
     area: 'API', owner: 'Engineering (backend, loans)', severity: 'Medium',
     title: 'Personal loans don’t check the minimum time in employment',
-    status: 'Retested 25 November (midday): unchanged — the Tier 1 test customer, with no employment details, was accepted again (#240, declined straight after).',
+    status: 'Not retested 30 November: the Tier 1 test customer now has employment details on file (and is Tier 3), so it no longer shows this; a customer with no employment details is needed. Retested 25 November (midday): unchanged — the Tier 1 test customer, with no employment details, was accepted again (#240, declined straight after).',
     impact: 'Customers with no job, or a job shorter than the product requires, can apply and reach the approvers as if they qualified.',
     saw: '25 November: Adebanjo Personal requires at least 6 months in employment. The Tier 1 test customer, who has no employment details at all, applied for ₦200,000 over 3 months and was accepted (loan #231, sent to the approval workflow; declined straight after). By contrast the Public Sector pre-eligibility gate refused the same customer (“You are not eligible to take this loan”) and Payday told them to upgrade their account.',
     expected: 'Refuse, or hold for review, applicants whose employment start date is missing or shorter than the product’s minimum.',
@@ -1636,19 +1662,12 @@ function readApi() {
   findings.push({
     area: 'API', owner: 'Engineering (backend, loans)', severity: 'Low',
     title: 'Applying for a loan without a loan length crashes the server',
-    status: 'Retested 25 November (midday): unchanged (500).',
+    status: 'Retested 30 November: unchanged (500). Retested 25 November (midday): unchanged (500).',
     impact: 'An app or integration that leaves out the length gets a crash page instead of a message it can show.',
     saw: '25 November: POST /api/v3/loan-applications for Adebanjo Nano with an amount but no duration answered 500 with the web server’s own error page.',
     expected: 'Answer 400 with a clear message, such as “Choose a loan length”.',
   });
 
-  findings.push({
-    area: 'API', owner: 'Engineering (backend, loans)', severity: 'High',
-    title: 'Nano loan applications time out',
-    impact: 'Customers can’t take a Nano loan: the app waits a minute and then shows an error.',
-    saw: '25 November (midday): every Nano application (POST /api/v3/loan-applications for Adebanjo Nano) answered 504 “Gateway Time-out” after about 61 seconds, four times in a row, and no loan was created. Personal and Payday applications sent at the same time answered in about a second. Two new customers’ Nano loans went through earlier that morning (10:16 and 10:28), so this started later; it may be linked to the team’s changes that day.',
-    expected: 'A Nano application should answer within a few seconds with the loan or a clear refusal.',
-  });
   findings.push({
     area: 'API', owner: 'Engineering (backend, loans)', severity: 'High',
     title: 'Loans of a deleted customer break the staff loan list and the repayment collections',

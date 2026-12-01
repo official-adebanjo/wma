@@ -12,12 +12,21 @@ export class TabBar extends BaseScreen {
 /** Grow tab — investment product tiles (REAP / RWIN / RTN) and discovery banner. */
 export type ActivePlan = { name: string; productCode: string; amount: Decimal; nextPayoutDays: number | null; ratePctPa: Decimal | null };
 
-/** Live row content-desc: "Adebanjo Test (RWIN_2_0), ₦10,000.00, Next Payout: 57 days, 14% p.a." */
+/**
+ * Live row content-desc: "Adebanjo Test (RWIN_2_0), ₦10,000.00, Next Payout: 57 days, 14% p.a.".
+ * Since the 27 Nov build the product's display name is shown instead, which may carry the code itself:
+ * "Adebanjo Test (Rosabon Win Note (RWIN)), ₦20,000.00, Next Payout: 34 days, 14% p.a.".
+ */
 export function parseActivePlan(desc: string): ActivePlan {
-  const m = desc.match(/^(.*?)\s*\(([^)]+)\),\s*(₦[\d,.]+)(?:,\s*Next Payout:\s*(\d+)\s*days?)?(?:,\s*([\d.]+)%\s*p\.a\.)?/i);
+  const m = desc.match(/^(.*?)\s*\((.+?)\),\s*(₦[\d,.]+)(?:,\s*Next Payout:\s*(\d+)\s*days?)?(?:,\s*([\d.]+)%\s*p\.a\.)?/i);
   if (!m) throw new Error(`Unrecognised active-plan row: "${desc}"`);
+  // Product names are set in admin ("Rosabon Win Big Note" has no code), so fall back to the product family.
+  // Rows may also show the product slug ("ADEBANJO_RWIN").
+  const label = m[2].match(/\(([A-Z0-9_]+)\)\s*$/)?.[1] ?? m[2];
+  const productCode = /^(RWIN|REAP|RTN)/.test(label) ? label
+    : /RWIN|Win .*Note/i.test(label) ? 'RWIN' : /REAP|Earning Plan/i.test(label) ? 'REAP' : /RTN|Treasury Note/i.test(label) ? 'RTN' : label;
   return {
-    name: m[1], productCode: m[2], amount: parseNaira(m[3]),
+    name: m[1], productCode, amount: parseNaira(m[3]),
     nextPayoutDays: m[4] ? Number(m[4]) : null, ratePctPa: m[5] ? new Decimal(m[5]) : null,
   };
 }

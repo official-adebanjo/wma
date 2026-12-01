@@ -102,7 +102,9 @@ export class InvestProductEntry extends BaseScreen {
    */
   async open(product: 'rwin' | 'reap' | 'rtn'): Promise<ProductPageResult> {
     await this.tap(`grow.home.tile.${product}.open`);
-    const title = driver.$(`//android.widget.TextView[contains(@text,"(${product.toUpperCase()})")]`);
+    // Product names come from admin: "Rosabon Win Note (RWIN)" before 27 Nov, "Rosabon Win Big Note" since.
+    const family = { rwin: '(contains(@text,"Win ") and contains(@text,"Note"))', reap: 'contains(@text,"Earning Plan")', rtn: 'contains(@text,"Treasury Note")' }[product];
+    const title = driver.$(`//android.widget.TextView[contains(@text,"(${product.toUpperCase()})") or ${family}]`);
     let result: ProductPageResult | null = null;
     await driver.waitUntil(async () => {
       if (await byId('grow.tierGate').isDisplayed().catch(() => false)) {
@@ -123,7 +125,8 @@ export class InvestProductEntry extends BaseScreen {
   }
 }
 
-export type GoalProjection = { target: Decimal; monthly: Decimal; interest: Decimal; ratePct: Decimal; tenorDays: number };
+/** `monthly` is null since the 27 Nov build: step 2 no longer asks for a payment preference or shows a monthly contribution. */
+export type GoalProjection = { target: Decimal; monthly: Decimal | null; interest: Decimal; ratePct: Decimal; tenorDays: number };
 
 /** RWIN product page → "New Goal" → 3-step creation flow → goal page. */
 export class RwinGoalFlow extends BaseScreen {
@@ -140,11 +143,14 @@ export class RwinGoalFlow extends BaseScreen {
     await typeAndEnter(byId('rwin.create.target.input'), String(target));
     await tapLabel(tenor);
     await swipeUp();
-    await tapLabel(preference);
+    // Payment preference (Daily/Weekly/Monthly) was removed in the 27 Nov build.
+    const pref = driver.$(`~${preference}`);
+    if (await pref.isDisplayed().catch(() => false)) await tapLabel(preference);
+    const monthlyShown = await driver.$('//android.widget.TextView[@text="Monthly Contribution"]').isDisplayed().catch(() => false);
     const rateText = await driver.$('//android.widget.TextView[starts-with(@text,"Interest earned")]').getText();
     return {
       target: await readAmount('Target Amount'),
-      monthly: await readAmount('Monthly Contribution'),
+      monthly: monthlyShown ? await readAmount('Monthly Contribution') : null,
       interest: parseNaira((await readValue('Interest earned')).replace('+', '')),
       ratePct: new Decimal(rateText.match(/([\d.]+)%/)![1]),
       tenorDays: Number(tenor.match(/\d+/)![0]),
@@ -241,8 +247,14 @@ export class LoanApplication extends BaseScreen {
   }
   documentStatuses() { return allById('loan.docs.uploaded'); }
   async submitDocuments() {
+    // "Submit for Review" stays disabled until every upload has finished ("3 / 3 Completed (100%)").
+    await driver.waitUntil(async () => {
+      const t = await driver.$('android=new UiSelector().textContains("Completed")').getText().catch(() => '');
+      const m = t.match(/(\d+)\s*\/\s*(\d+)/);
+      return !!m && m[1] === m[2];
+    }, { timeout: 60_000, timeoutMsg: 'document uploads did not all complete' });
     await this.tap('loan.docs.submit');
-    await byId('loan.review.screen').waitForDisplayed({ timeout: 20_000 });
+    await byId('loan.review.screen').waitForDisplayed({ timeout: 45_000 }); // over 20 s at busy times
   }
   totalRepayable() { return readAmount('Total Repayable'); }
   interestRateText() { return readValue('Interest Rate'); }
@@ -278,7 +290,16 @@ export class LoanApplication extends BaseScreen {
 export class SettingsScreen extends BaseScreen {
   protected readonly root = 'settings.profile';
   openProfile() { return this.tap('settings.profile'); }
-  logout() { return this.tap('settings.logout'); }
+  /** Log out, then accept the "Are you sure you want to log out?" alert (LOG OUT). */
+  async logout() {
+    // Scroll the page up first: otherwise the tap lands on the tab bar covering the row.
+    const { width, height } = await driver.getWindowSize();
+    await driver.execute('mobile: swipeGesture', { left: Math.round(width * 0.1), top: Math.round(height * 0.3), width: Math.round(width * 0.8), height: Math.round(height * 0.5), direction: 'up', percent: 0.8 });
+    await driver.pause(800);
+    await this.tap('settings.logout');
+    const ok = byId('settings.logout.confirm');
+    if (await ok.waitForDisplayed({ timeout: 5_000 }).then(() => true, () => false)) await ok.click();
+  }
 }
 
 export class ProfileScreen extends BaseScreen {
@@ -309,12 +330,18 @@ export class ProfileScreen extends BaseScreen {
   private field(placeholder: string) {
     return driver.$(`android=new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(new UiSelector().text("${placeholder}"))`);
   }
-  async fillKin(k: { name: string; relationship: string; phone: string; address: string }) {
-    await typeAndEnter(this.field('e.g. Chidi Okafor'), k.name);
+  /** Since the 27 Nov build the form asks for an optional email instead of an address. */
+  async fillKin(k: { name: string; relationship: string; phone: string; email?: string }) {
+    // Fields are found by their label: once a next of kin is saved the placeholders are replaced by the values.
+    const after = async (label: string) => {
+      await driver.$(`android=new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(new UiSelector().text("${label}"))`).waitForDisplayed();
+      return driver.$(`//android.widget.TextView[@text="${label}"]/following-sibling::android.widget.EditText[1]`);
+    };
+    await typeAndEnter(await after('Full name'), k.name);
     await this.tap('profile.kin.relationship');
     await tapLabel(k.relationship);
-    await typeAndEnter(this.field('e.g. +234 800 000 0000'), k.phone);
-    await typeAndEnter(this.field('e.g. 12 Unity Close, Lekki'), k.address);
+    await typeAndEnter(await after('Phone number'), k.phone);
+    if (k.email) await typeAndEnter(await after('Email (optional)'), k.email);
   }
   saveKin() { return this.tap('profile.kin.save'); }
 
@@ -350,6 +377,14 @@ export class FundWalletCard extends BaseScreen {
     await this.tap('fund.card');
     const input = byId('common.anyInput');
     await typeAndEnter(input, String(amount));
+    // Without a saved card "Pay ₦…" stays disabled: the customer must go through "Add New Card" (Paystack).
+    const saved = driver.$('//android.widget.RadioButton[contains(@content-desc,"ending in")]');
+    if (!(await saved.isDisplayed().catch(() => false))) {
+      await this.tap('fund.card.addNew');
+      if (await byId('fund.card.gateway').waitForDisplayed({ timeout: 15_000 }).then(() => true, () => false)) return;
+    }
+    // Never pays: with a saved card the test only reaches this point on a Tier 1 account that has none.
+    if (await saved.isDisplayed().catch(() => false)) return;
     await this.tap('fund.card.pay');
   }
   gatewayOpened(timeout = 20_000) {
