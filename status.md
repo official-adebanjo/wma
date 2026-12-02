@@ -1,10 +1,10 @@
 # Dev system status
 
-Last check: **1 Dec, 09:22** (Lagos time) · 77 checked · 🔴 **1 down** · 42 not checked (no monitor customer account set)
+Last check: **2 Dec, 05:54** (Lagos time) · 77 checked · 🔴 **1 down** · 42 not checked (no monitor customer account set)
 
 Checks run every 15 minutes, Monday to Friday, 6am–7pm. Something counts as down after 2 failed checks in a row. The browser check opens the main admin pages after each new portal version and otherwise about once an hour; a page counts as broken when it fails twice in the same check.
 
-Admin portal version: `index-D2nKJnFm.js index-DyIx7SeL.css`, first seen 26 Nov, 00:45 · last browser check: 1 Dec, 09:22
+Admin portal version: `index-Cb5SwwdM.js index-DyIx7SeL.css`, first seen 2 Dec, 05:54 · last browser check: 2 Dec, 05:54
 
 ## Down now
 
@@ -16,6 +16,7 @@ Admin portal version: `index-D2nKJnFm.js index-DyIx7SeL.css`, first seen 26 Nov,
 
 | When | What | Change |
 |---|---|---|
+| 2 Dec, 05:54 | Admin portal | 🔵 new version deployed (index-Cb5SwwdM.js index-DyIx7SeL.css) |
 | 26 Nov, 00:45 | Get loan collections (GET /api/v3/loan-repayments/collections) | 🔴 down: 500 |
 | 26 Nov, 00:45 | Admin portal | 🔵 new version deployed (index-D2nKJnFm.js index-DyIx7SeL.css) |
 | 23 Nov, 16:49 | Admin portal | 🔵 new version deployed (index-DyIx7SeL.css index-KhDdGGiK.js) |
