@@ -151,6 +151,63 @@ export async function swipeDown(): Promise<void> {
     .perform();
 }
 
+type TextBox = { text: string; l: number; t: number; r: number; b: number };
+
+function decodeXml(s: string): string {
+  return s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+
+/**
+ * Text that does not fit its card (a long plan name pushing an amount or rate badge off the card,
+ * found 3 Dec 2026). UiAutomator reports bounds clipped at the card/screen edge, so the overflow
+ * itself is invisible in the bounds; two signs of it are checked instead:
+ *  - a value in a "label … value" row ends further right than the value right above/below it in
+ *    the same card (values in a card share one right edge);
+ *  - a short one-line text is squeezed into far less width than its characters need
+ *    (normal text measures ≥ 0.29 px per character per px of line height; clipped text < 0.22).
+ */
+export function layoutSpillsIn(xml: string, screenWidth: number): string[] {
+  const boxes: TextBox[] = [];
+  for (const m of xml.matchAll(/<android\.widget\.TextView\b([^>]*?)\/?>/g)) {
+    const attr = (n: string) => m[1].match(new RegExp(` ${n}="([^"]*)"`))?.[1] ?? '';
+    const b = attr('bounds').match(/\d+/g)?.map(Number);
+    const text = decodeXml(attr('text')).trim();
+    if (text && b && b[2] > b[0] && b[3] > b[1]) boxes.push({ text, l: b[0], t: b[1], r: b[2], b: b[3] });
+  }
+  const out: string[] = [];
+  const show = (x: TextBox) => `"${x.text.slice(0, 50)}"`;
+  // Rows: exactly two texts side by side — a label on the left, a value on the right (tab bars have more).
+  const sameRow = (x: TextBox, v: TextBox) => Math.min(x.b, v.b) - Math.max(x.t, v.t) > 0;
+  const values = boxes.filter((v) => {
+    const row = boxes.filter((x) => x !== v && sameRow(x, v));
+    return v.r > screenWidth * 0.6 && row.length === 1 && row[0].r <= v.l + 2 && row[0].l < screenWidth / 2;
+  });
+  for (const v of values) {
+    const near = values.filter((o) => o !== v && Math.abs((o.t + o.b) / 2 - (v.t + v.b) / 2) < 160);
+    const edge = near.length ? Math.min(...near.map((o) => o.r)) : v.r;
+    if (v.r > edge + 6) out.push(`${show(v)} ends at ${v.r}px; the value next to it ends at ${edge}px`);
+  }
+  // Wrapped (multi-line) text is laid out correctly by definition; only one-line text can be squeezed.
+  const heights = boxes.map((x) => x.b - x.t).sort((a, b) => a - b);
+  const lineHeight = heights[Math.floor(heights.length / 2)] ?? 0;
+  for (const x of boxes) {
+    const chars = [...x.text].length;
+    const ratio = (x.r - x.l) / (chars * (x.b - x.t));
+    const oneLine = x.b - x.t <= lineHeight * 1.6;
+    if (chars >= 4 && oneLine && x.r - x.l < screenWidth / 2 && ratio < 0.22 && !out.some((s) => s.startsWith(show(x)))) {
+      out.push(`${show(x)} is squeezed into ${x.r - x.l}px (cut off)`);
+    }
+  }
+  return out;
+}
+
+/** Texts on the current screen that spill out of their card — see layoutSpillsIn. */
+export async function layoutSpills(): Promise<string[]> {
+  const { width } = await driver.getWindowSize();
+  return layoutSpillsIn(await driver.getPageSource(), width);
+}
+
 /** Reusable assertion for "two-clause" inline errors used throughout the specs. */
 export async function expectInlineError(fieldTestId: string, contains: string | RegExp): Promise<void> {
   const err = byId(`${fieldTestId}.error`);

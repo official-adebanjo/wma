@@ -109,7 +109,8 @@ export const LIVE_IDS: Record<string, string> = {
   // Grow → product page. Blocked products open a confirm modal instead: "Upgrade Your Account … Upgrade Now".
   'grow.tierGate': 'text:Upgrade Your Account',
   'grow.tierGate.message': 'android=new UiSelector().textContains("isn\'t available on your current tier")',
-  'rwin.product.screen': 'text:Rates based on Tenure',
+  // The rate table is left out once the customer has a goal (3 Dec build); "Your investments" is always there.
+  'rwin.product.screen': '//android.widget.TextView[@text="Rates based on Tenure" or @text="Your investments"]',
   'rwin.product.newGoal': '//*[@content-desc="New Goal" or @content-desc="New Investment"]', // "New Investment" since 27 Nov
   // RWIN goal creation: 01 name → 02 amount, tenor, payment preference → 03 summary + T&Cs → "Goal created!"
   'rwin.create.step': 'android=new UiSelector().textMatches("0[1-3] / 03")',
@@ -122,8 +123,7 @@ export const LIVE_IDS: Record<string, string> = {
   // 27 Nov build: "Investment confirmed!" / "View Investment" instead of "Goal created!" / "View Goal".
   'rwin.create.success': 'android=new UiSelector().textMatches("Goal created!|Investment confirmed!")',
   'rwin.create.success.note': 'android=new UiSelector().textMatches("^Your (first debit of|₦).*")',
-  'rwin.create.viewGoal': '//*[@content-desc="View Goal" or @content-desc="View Investment"]',
-  'rwin.goal.topUp': '~Top Up Goal',
+  'rwin.create.viewGoal': '//*[@content-desc="View Goal" or @content-desc="View Investment"]',  'rwin.goal.topUp': '~Top Up Goal',
   'rwin.goal.delete': '~Delete Goal',
   'rwin.goal.deleteConfirm': '//*[@resource-id="confirm-modal"]//*[@content-desc="Delete Goal"] | (//*[@content-desc="Delete Goal"])[2]',
   'rwin.goal.deleted': 'text:Goal deleted',

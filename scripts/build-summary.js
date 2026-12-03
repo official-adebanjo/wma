@@ -194,6 +194,7 @@ const ADMIN_EXTRA_FINDINGS = [
     severity: 'Low',
     owner: 'Engineering (admin portal and API)',
     impact: 'Staff can’t tell when an address was handled or find the ones nobody has started, so the queue is hard to work through.',
+    status: 'Retested 2 December: unchanged — every “Processed” time is still the time the page was loaded, and “Not started” still returns nothing although 29 rows have no status.',
     saw: '24 November, Customer Management → Address Verification (reported fixed; it now loads without the server errors of earlier runs): every row’s “Processed” time is the moment the page was loaded (24 Nov 2026, 4:24 PM on all 31; a minute later the API returns a time one minute later). 29 of the 31 have no status (“—”), yet the “Not started” filter returns nothing (status=NOT_STARTED → 0); “Verified” returns the 2 verified ones, which also appear in this “pending” list.',
     expected: 'Show when each address was actually processed (or nothing if not yet), show “Not started” for those not begun so the filter finds them, and keep verified addresses out of the pending list.',
     area: 'Customer Management (checked by hand)',
@@ -279,6 +280,8 @@ const ADMIN_JOURNEYS = {
 const ADMIN_CHANGES = {
   since: '30 October',
   items: [
+    ['3 December: 3-day terms and rate cards added to RTN, RWIN and REAP (test plans that run to the end)', 'So that test investments reach maturity within days, under Product Management → Investment → Edit → “Allowed tenors (days)”: Adebanjo RTN got a 3-day term (it had 30, 60, 90, 120, 180 and 365 days); Adebanjo RWIN got a 3-day term (it had 90 days only); Adebanjo REAP was switched from months to days, keeping its terms and rates (3, 6, 12 and 24 months at 14%, 16.5%, 18% and 18% became 90, 180, 365 and 730 days), and got a 3-day term. Changing the unit from months to days only relabels the numbers, so each term had to be typed again in days. New rate cards (Rate cards tab → “Add rate card”), effective 3 December: RWIN 1–79 days at 14% and REAP 1–75 days at 14%, both labelled “QA 3 days”; RTN’s existing 0–30-day card already covers 3 days. The review step says the change “Takes effect 2026-12-10”, but the app offered the 3-day term straight away; the rate-card label is shown to customers in the app’s rate table. Three 3-day plans were then booked and paid for on a dedicated test account and are left running to maturity on 6 December, when the interest paid will be checked (see the Mobile tab).'],
+    ['2 December: address verification retested', 'Customer Management → Address Verification: the “Processed” time is still the moment the page is loaded, and the “Not started” filter still finds none of the 29 addresses that have no status (see “Problems found”). The customer data exposure behind this page is fixed (see the API tab).'],
     ['30 November: portal redesign; automated checks updated and re-run', 'The portal’s lists were redesigned: status, product and tier filters now sit behind a “Filter” button, dates behind “Select Range”, and the Refresh buttons are gone. “Create investment on behalf” is now “Create New Investment” and “Book loan on behalf” is “Book loan”. The investment on-behalf form now offers “Target Income – RWIN”, “Target Savings – REAP” and “Fixed Investment – RTN”, drops the target amount, sets a ₦50,000 minimum deposit and asks for the 30-day minimum holding period that the RWIN 2.0 specification requires (it said 1 day before). The investment detail page now shows Payout schedule, Transactions and On-behalf withdrawals and top-ups. System alerts was removed (the link now opens Pending Approvals), and Export CSV is gone from the customer directory. The automated checks were updated to match; the customer checks now open the Tier 3 test customer by ID instead of a sample customer who is no longer listed, and the name-change check stops before submitting. New problem: filtering the directory by tier shows an empty table (see “Problems found”).'],
     ['30 November: product access by KYC tier set to the specifications', 'Under Tiering & KYC → Tiers, as agreed with the QA lead: Tier 1 can now take only Nano among loans (Personal and Public Sector removed) and gets all three active investments (Rosabon Win Big Note and Rosabon Treasury Note added to Rosabon Earning Plan); Tiers 2 and 3 keep Nano, Payday, Personal and Public Sector and every investment. The four retired loan products (nano-, payday-, personal- and public-sector-loan-v2) were removed from every tier, so applications for them are now refused (“Please upgrade your account”); the three retiring investments stay attached because customers may still hold plans in them. The tier editor shows those retiring investments as bare numbers (“8”, “10”, “11”) instead of names. Note: the Tier 1 test customer is now Tier 3, so the Tier 1 rule could not be checked with it.'],
     ['25 November (night): full re-run attempted; results not used', 'The full admin run took 28 minutes (about 10 normally): 35 passed and 32 failed, almost all with empty pages or time-outs. Opened by hand straight after, every portal page stayed on “Loading…” because each staff call took about 4 seconds that night. So the 23 November results are still shown. Two of the failures are real and already listed: the loan repayments page gets a server error (the deleted customer’s loans, see the API section) and the corridor values (see “Admin set-up to review”).'],
@@ -482,6 +485,16 @@ const MOBILE_FINDINGS = [
     expected: 'The app should tell the customer their balance is too low and offer a way to fund it before (or while) creating the goal.',
   },
   {
+    match: /a long goal name fits/,
+    title: 'Long plan names push amounts, rates and status labels off their cards',
+    severity: 'Medium',
+    owner: 'Engineering (mobile app)',
+    impact: 'With a long plan name, customers cannot read the plan’s amount, rate or status, or see whether a value is cut off — on small phones this gets worse.',
+    status: 'Reported fixed for the 3 December build (code 98); retested the same day: only the plan’s own page is fixed (the name now ends in “…”). Everywhere else it still overflows.',
+    saw: '3 December build, RWIN plan named with 70 characters (an automated check now creates one each run): on the booking summary the plan name pushes its line past the other values (it ends at 1038 px, the values above and below end at 989 px) and “Interest Timing” shows only “At”; on the top-up screen the “14% p.a.” badge is squeezed into 46 px and cut off; on the product page’s “Your investments” list the “Pending” status chip is squeezed into 22 px (the same on the RTN page); and on Grow the active plan’s amount is cut off at the card edge.',
+    expected: 'Long names should wrap or end in “…”, and amounts, rates and status labels should always be shown in full.',
+  },
+  {
     match: /tenors match the product rate table/,
     // Tenors and rate rows are both admin settings: listed in CONFIG_REVIEW, not a problem.
     setUp: true,
@@ -500,6 +513,7 @@ const MOBILE_EXTRA_FINDINGS = [
     title: 'A new RWIN investment is shown as active and earning although nothing was paid in',
     severity: 'High',
     owner: 'Engineering (mobile app and investments)',
+    status: 'Still seen 3 December (code 98 build), now for RTN as well: booking ends on “Your ₦0.00 Adebanjo RTN is now active”, and RWIN on “Your ₦0.00 … is now active”, while the server holds both as waiting for funding. REAP says its “first debit … will be automatically processed” today, but nothing was taken from the wallet. The plans had to be paid for through the API.',
     impact: 'Customers are told their money is invested and earning interest when no money has been taken and the plan is only waiting for funding, so they may never fund it and expect interest that will not come.',
     saw: '30 November, 27 November build, Tier 1 test account: Grow → Rosabon Win Big Note → New Investment, ₦100,000 for 90 days, terms accepted, “Create Goal”. The app showed “Investment confirmed! Your ₦100,000 Rosabon Win Big Note is now active and earning interest”, and the plan page “Total amount placed” with “Day 0/90”. The server saved the plan as PENDING_FUNDING with a principal of ₦0, and nothing was taken from the wallet. The two test plans made this way (#123, #124) were cancelled straight after.',
     expected: 'Either take the amount from the wallet (or ask how to pay) when the plan is created, or say clearly that the plan is waiting for funding and how to fund it; never call an unfunded plan active.',
@@ -512,11 +526,49 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: '24 November, Send → Wema Bank, ₦100 from the Tier 2 to the Tier 3 test account (ticket 742): the name lookup found the right account and the transfer arrived (status SUCCESSFUL in about 7 seconds). The “Confirm Transfer” screen showed a ₦10.00 transaction fee and “Total Debit ₦110.00”; the “Transfer Successful” receipt then also listed “Stamp Duty ₦50”, which the confirm screen had not shown. The wallet was debited ₦100 only (no fee or duty entries in the wallet history). Stamp duty of ₦50 normally applies only to transfers of ₦10,000 or more.',
     expected: 'Show the same, correct charges on both screens (no stamp duty under ₦10,000), and debit exactly the total the customer confirmed, with each charge as its own wallet-history line.',
     area: 'Wallet (tried by hand)',
+    status: 'Looks fixed 3 December (code 98 build): ₦200,000 sent from the Tier 2 to the Tier 1 test account showed no fee or stamp duty on either screen, and exactly ₦200,000 left the wallet. Both customers were notified (the sender’s name in the receiver’s notice has a double space). To close once the team confirms that no fee is meant to apply to wallet-to-wallet transfers.',
+  },
+  {
+    title: 'Going back after booking returns to a live “Create Goal” button',
+    severity: 'Medium',
+    owner: 'Engineering (mobile app)',
+    impact: 'A customer who presses Back after booking lands on the booking summary with “Create Goal” still active; tapping it books a second, identical plan.',
+    saw: '3 December (code 98 build), RWIN: from the new plan’s page, Back goes to “Investment confirmed!”, then to the booking summary with “Create Goal” still enabled, then through the booking steps to the product page.',
+    expected: 'After booking, Back should go to the product page or Grow, not into the finished booking.',
+    area: 'Investing (tried by hand)',
+  },
+  {
+    title: 'The RWIN page hides its rate table once the customer has a plan',
+    severity: 'Low',
+    owner: 'Engineering (mobile app)',
+    impact: 'Customers who already hold an RWIN plan can no longer see the rates before booking another.',
+    saw: '3 December (code 98 build): with no RWIN plan the product page shows “Rates based on Tenure”; once the customer has one, the page shows only “Your investments” and no rate table.',
+    expected: 'Show the rate table to every customer, with their plans listed below it.',
+    area: 'Investing (tried by hand)',
+  },
+  {
+    title: 'RTN plans are saved at 25% while the app showed 20%',
+    severity: 'High',
+    owner: 'Engineering (investments and mobile app)',
+    impact: 'The customer agrees to one rate and the plan is stored with another, so the interest paid will not match what they were shown.',
+    saw: '3 December: a ₦1,000,000 3-day RTN plan (interest at maturity). The booking screen projected 20% a year (₦1,479.46 after 10% tax); the saved plan holds 25% (which would pay ₦1,849.32 after tax). The RTN rate list in the app is also out of order and shows “4months” without a space. The plan is left to run to 6 December to see which rate is actually paid.',
+    expected: 'The saved rate should be the one shown to the customer, taken from the product’s rate for that amount and term.',
+    area: 'Investing (tried by hand)',
+  },
+  {
+    title: 'A 3-day REAP plan calls its single payment a “Monthly Contribution”',
+    severity: 'Low',
+    owner: 'Engineering (mobile app)',
+    impact: 'Wording that doesn’t fit short plans confuses customers about how often they will pay.',
+    saw: '3 December (code 98 build), REAP for 3 days with a ₦100,000 target: the summary lists one payment of ₦99,896.55 as “Monthly Contribution”.',
+    expected: 'Name the payment by its real frequency (“One-off payment” when there is only one).',
+    area: 'Investing (tried by hand)',
   },
   {
     title: 'New investment plans cannot be paid for in the app',
     severity: 'High',
     owner: 'Engineering (mobile app)',
+    status: 'Still seen 3 December (code 98 build): on a dedicated test account holding about ₦10M, Top up → “Add ₦…” on an RWIN plan still does nothing (no PIN prompt, no message, no request to the server). The 3-day test plans were paid for through the API with the transaction PIN.',
     impact: 'A customer can book REAP, RWIN or RTN, but the plan stays unpaid at ₦0 and never starts earning; there is no way in the app to put money into it.',
     saw: '23 November, with the new Adebanjo REAP, RWIN and RTN products: every booking (Tier 1, 2 and 3 test accounts) ended as “PENDING_FUNDING” with ₦0 in the back end, and the wallet was not charged, although the Tier 2 wallet held about ₦9.96M. On the plan, “Top up” → “Add ₦50,000” does nothing: no PIN prompt, no request to the server, no message. The back end itself works: the same plans were paid from the wallet through the API with the transaction PIN (POST /api/v3/investments/{id}/funding), and went ACTIVE with the right amounts.',
     expected: 'Booking (or “Top up”) should ask for the transaction PIN and take the amount from the wallet, as the RWIN and RTN specifications describe, and say clearly if the wallet is short.',
@@ -754,6 +806,7 @@ const MOBILE_JOURNEYS = {
 const MOBILE_CHANGES = {
   since: '3 November',
   items: [
+    ['3 December: new build (3 December, code 98) tested; long-name check added; 3-day plans left running', 'The 3 December build (45 MB, still version code 98) was installed and every check run: 28 passed and 5 failed, the same as on 30 November (the 080… sign-in failure is only slowness). The team reported that long plan names no longer spill off the screen; a new automated check books an RWIN plan with a 70-character name and checks the booking summary, plan page, top-up screen and product page. Only the plan page is fixed (see “Problems found”). The RWIN product page now hides the rate table once the customer has a plan, so the checks recognise that page by “Your investments” too. Tried by hand: a ₦200,000 wallet-to-wallet transfer (Tier 2 to Tier 1) worked with no fees shown or charged and both sides notified; Top up still does nothing; RTN bookings are saved at 25% after the app showed 20%. With 3-day terms added in admin (see the Admin tab), three plans were booked and paid for on a dedicated test account and left to mature on 6 December: RTN ₦1,000,000 (expected ₦1,479.45 interest after 10% tax at the 20% shown, or ₦1,849.32 at the 25% saved), REAP aiming for ₦100,000 (₦99,896.55 paid in, ₦103.45 interest at 14%) and RWIN ₦100,000 (₦103.56 interest at 14%). The app’s projections matched these to the kobo. The payouts will be checked at maturity.'],
     ['30 November: new build (27 November, code 98) tested; checks updated', 'The app was tested on the 27 November build. Grow now shows the admin product names (“Rosabon Win Big Note”, “Rosabon Earning Plan”, “Rosabon Treasury Note”) without the (RWIN)/(REAP)/(RTN) codes and lists active plans by product slug, so the checks now match by product family. The RWIN flow’s button is now “New Investment”, step 2 no longer asks how often to save (one 90-day tenor, ₦50,000 minimum, interest shown after 10% WHT, which adds up), and the end screen says “Investment confirmed!” — although the plan is only waiting for funding (see “Problems found”). The Next of Kin form asks for an optional email instead of an address and its button says “Save Changes”. “Log out” works: the row sits under the bottom tab bar until the page is scrolled, and the app now asks “Are you sure you want to log out?”; the check scrolls and confirms. Signing in with 080… reached the passcode in 5 seconds by hand (52 seconds during the morning run), while +234… is still refused. The Personal loan quote now shows no interest at all, and card funding still does nothing for a customer without a saved card (see “Problems found”). The emulator now uses Google’s DNS server, because this network’s own DNS server doesn’t answer.'],
     ['25 November (night): full re-run attempted; results not used', 'The automated app checks were run again on the 23 November build (still the latest). Every sign-in took 33–53 seconds against a 30-second limit because the dev back end was slow that night, and a second Appium server left running for checks by hand kept stopping the test driver, so almost every check failed before reaching the app. Those results are kept aside and the 23 November results are still shown. Before the run, the test emulator was restarted (with the owner’s agreement) because it could no longer look up the dev server’s name; it now uses the office DNS server.'],
     ['24 November: wallet tickets checked by hand; no new build', 'No new app build was supplied, so the 23 November build (code 97) is still the one tested. The wallet tickets (720, 739, 741–743) were checked by hand on it: account number, funding, balance and sending money (see “What we tried by hand” and “Problems found”). The automated app checks were not re-run because the dev back end kept going down; the 23 November results are still shown.'],
@@ -1454,6 +1507,7 @@ const apiAreaName = (tag) => (tag === 'lead-api-resource' ? 'Leads' : tag.replac
 
 /** What the latest backend update changed, written up after each re-run (shown above the live comparison). */
 const API_UPDATES = [
+  ['2 December: address verification and Wema balance retested', 'Fixed: customers can no longer read the pending address verifications of other customers — GET /api/v3/users/pending-address-verification now refuses them (403), and staff still get the list. Still open: the “Processed” time and the “Not started” filter (see the Admin tab). Wema account balance (GET /api/v3/wema/{accountNumber}/balance) no longer says “Vendor not found”: it answers 400 with a Cloudflare “Just a moment…” page, and after a few tries Cloudflare’s “error code 1015” (too many requests), so the call is now blocked before it reaches Wema. Wema bill payments still fail with a server error (500).'],
   ['30 November: full re-run and loan retest — Nano is fixed, nothing else reported is', 'Full run: 144 passed, 19 problems (13 not run). Nano applications are fixed: they answer at once and are paid out again (no more time-outs). Still open: any customer can read every customer’s loan applications; Nano, Personal and Payday still accept amounts and tenors outside the product settings and approve out-of-range amounts with no workflow; a missing loan length still crashes the server; the repayment collections list still fails (500), and credit reports fail for the newest loans. New: the overdue-loans list now answers a customer with a server error (500) instead of the data. Retired loan products are now refused, after the KYC tiers were set (see the admin section). The Tier 1 test customer turned out to be Tier 3 with employment details, so its Public Sector and Payday applications being accepted is expected; the Public Sector gate and the Payday tier rule need a real Tier 1 account to retest. Test loans #262–#275 were closed straight after.'],
   ['25 November (night): full re-run', 'Run after dev recovered (no slow answers, 2.9 minutes): 145 passed, 19 problems — the same as that morning apart from two. The loan repayment collections list still fails with a server error (see “Loans of a deleted customer break the staff loan list and the repayment collections”), and the list of account freezes (GET /api/v3/account-controls) now returns a review date as a list of numbers instead of text — probably a freeze added that day. These are the automatic results now shown.'],
   ['25 November (midday): API retested after the team’s changes — nothing reported today is fixed yet', 'Full re-run plus a repeat of the morning’s loan checks. Dev was slow throughout (about 3 seconds even for the country list, and some answers took 30 seconds), so the automatic results shown are still the morning’s; once the slow answers were repeated, only two new failures remained, both below. Still open: any customer can read every customer’s loan applications; Personal and Payday still accept amounts, tenors and retired products outside the product settings, and approve out-of-range amounts with no workflow; Personal still doesn’t check time in employment; a missing loan length still crashes the server; the two newest loans (#232, #233, from two new customers) again have credit score 569, a skipped bank check marked as passed, and credit reports that fail. Still working: the Public Sector gate, the Payday tier rule and salary cap, the purpose list. New: Nano applications time out after about a minute, and three loans whose customer was removed now break the staff loan list and the repayment collections (see “Problems found”). Test loans #234–#240 were closed straight after.'],
@@ -1625,13 +1679,16 @@ function readApi() {
 
   // 'NIN verification refuses the NIN owner’s own account' (High, 23 Nov) — fixed 24 November, see API_UPDATES.
 
-  // Address verification, reported fixed and retested on 24 November (afternoon).
+  // 'Any customer can read every customer’s address, email and IP address' (Critical, 24 Nov) — fixed 2 December, see API_UPDATES.
+
+  // Wema account balance, retested 2 December: now stopped by Cloudflare before it reaches Wema.
   findings.push({
-    area: 'API', owner: 'Engineering (backend) and Security', severity: 'Critical',
-    title: 'Any customer can read every customer’s address, email and IP address',
-    impact: 'Personal data of all customers waiting for address verification is open to any signed-in customer — a data-protection breach if it reached production.',
-    saw: '24 November, after the address-verification fix: GET /api/v3/users/pending-address-verification (pageNo=1, pageSize=50) no longer fails with a server error, but signed in as the Tier 1, Tier 2 or Tier 3 test customer it returns all 31 pending verifications — none of them the caller’s own — with each customer’s email (31 of 31), street and city (31), landmark (18) and IP address (31). Staff get the same list, which is right for the admin page. Without sign-in it is refused (401). The endpoint was documented on 6 November as the customer’s own pending address verifications.',
-    expected: 'A customer should get only their own address verification (or be refused, if this list is meant for staff only); the full list should be staff-only.',
+    area: 'API', owner: 'Integration (Wema, third party)', severity: 'Medium',
+    title: 'Wema account balance is blocked by Cloudflare',
+    impact: 'Customers can’t see the balance of their Wema account in the app.',
+    saw: '2 December: GET /api/v3/wema/{accountNumber}/balance for a test customer answered 400 with a Cloudflare “Just a moment…” check page instead of a balance; after a few calls Cloudflare answered “error code 1015” (rate limited). Until 24 November it answered 400 “Vendor not found”.',
+    status: 'Open. Owned by the Wema integration: the block happens between Rosabon’s back end and the provider. It stays open until a re-run shows the balance.',
+    expected: 'The balance call should return the account balance; if the provider is unavailable, a clear error the app can show.',
   });
 
   // Loan pre-eligibility and basic underwriting (ticket 539), retested by hand on 25 November.
