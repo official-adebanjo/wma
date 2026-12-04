@@ -1,10 +1,10 @@
 # Dev system status
 
-Last check: **4 Dec, 15:36** (Lagos time) · 77 checked · 🔴 **1 down** · 42 not checked (no monitor customer account set)
+Last check: **4 Dec, 23:13** (Lagos time) · 77 checked · 🔴 **1 down** · 42 not checked (no monitor customer account set)
 
 Checks run every 15 minutes, Monday to Friday, 6am–7pm. Something counts as down after 2 failed checks in a row. The browser check opens the main admin pages after each new portal version and otherwise about once an hour; a page counts as broken when it fails twice in the same check.
 
-Admin portal version: `index-Cb5SwwdM.js index-DyIx7SeL.css`, first seen 2 Dec, 05:54 · last browser check: 4 Dec, 15:36
+Admin portal version: `index-Cb5SwwdM.js index-DyIx7SeL.css`, first seen 2 Dec, 05:54 · last browser check: 4 Dec, 23:13
 
 ## Down now
 
