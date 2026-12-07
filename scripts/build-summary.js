@@ -75,6 +75,7 @@ const FINDINGS = [
     impact: 'Customers receive less than they borrowed, and neither the loan record nor the offer explains why. It happens on every loan checked, including new ones.',
     saw: 'All three loans show a management fee of ₦0, yet exactly 7.5% was kept back: #169 ₦5,000,000 → ₦4,625,000 paid out; #188 ₦500,000 → ₦462,500; #189 (paid out during this round) ₦100,000 → ₦92,500. The customer’s wallet history shows the full amount credited, then the 7.5% taken back as “Loan VAT”. The VAT itself comes from the fee structure linked to each loan product (an admin setting — whether it should apply to the amount lent is listed under “Admin set-up to review”); the problem here is that it is not disclosed.',
     expected: 'Every charge the fee structure applies should be shown on the offer and the loan record, and the amount paid out should equal the loan amount minus those shown charges.',
+    status: 'Still seen 7 December: the latest payouts (2 December) again kept back exactly 7.5% — a ₦100,000 Payday loan credited ₦92,500.',
   },
   {
     match: /Audit log: portal actions are recorded/,
@@ -173,6 +174,7 @@ const CONFIG_REVIEW = {
     { status: 'decide', area: 'Loans', setting: 'Fee structures — VAT on the amount lent', spec: 'Not covered by the loan specification', was: 'The fee structures linked to the loan products take 7.5% “Loan VAT” from every payout (₦100,000 → ₦92,500)', now: 'Unchanged — Finance to confirm whether VAT should apply to the amount lent (it normally applies to fees). Not showing it to the customer is reported as a problem.' },
     { status: 'decide', area: 'Investments', setting: 'Adebanjo RWIN — 3-day test term vs the 30-day minimum hold', spec: 'RWIN 2.0 specification: 90-day cycles with a 30-day minimum holding period; at cycle end with auto-rollover off the money is paid to the wallet', was: '90 days only; a 3-day term was added on 3 December for the lifecycle tests', now: 'The portal accepted a 3-day term shorter than the 30-day hold, so the matured 3-day test plan’s ₦100,000 can’t be withdrawn for another 26 days. Either remove the 3-day term after the tests, or the portal should refuse terms shorter than the lock (and a matured plan should not be locked).' },
     { status: 'decide', area: 'Investments', setting: 'Adebanjo RTN — which rate card applies (booking and rollover)', spec: 'RTN specification: rate from the live matrix for the amount and tenor; rollover “at the then-current rate”', was: 'Overlapping cards for 0–120 days: 20% (“4months”), 25% (“3 months”, at maturity) and a 10% card marked as the rollover rate (0–30 days)', now: '7 December: booking used 25%, the app quoted 20%, the rollover tile showed 10% and the rollover was booked at 20%. Please confirm which card should win, and remove the overlaps.' },
+    { status: 'decide', area: 'Loans', setting: 'Loan interest rates for “poor-performing repeat” customers', spec: 'Loan product specification: each product prices loans by customer category and tier; a customer should either get a rate or not be offered the product', was: 'On 2 December a customer in this category got 9% for Payday and Nano', now: 'Since then the server finds no rate for this category on any loan product (POST /api/v3/loan-products/check-interest-rate answers null for the Tier 3 test account and four dedicated test accounts, while “new” customers get 8.5% for Personal). The app then quotes “Interest Rate —” and ₦101,000 for a ₦100,000 Personal loan. Check the rate variants for this category; if no rate is intended, the app should refuse the product instead of quoting it.' },
     { status: 'decide', area: 'Rewards', setting: 'Referral rewards', spec: 'Customer referral rewards are configured under Rewards & Referrals — Admin PRD (amounts not given)', was: 'Four rewards from July, all pointing at older products that are no longer on offer (shown as “#2”, “#3”, “#10”); none for the active Adebanjo products', now: 'Unchanged — please give the reward amounts to set for the active products.' },
   ],
 };
@@ -190,13 +192,14 @@ const ADMIN_EXTRA_FINDINGS = [
     saw: '25 November, Loan applications → Application #242 (Adebanjo Public Sector, test application): straight after “Request documents” asked for the most recent payslip and the pension statement, the “Additional documents (2)” list already showed both with a View link and the date 26 October — files the customer had uploaded a month earlier for something else. The customer had not sent anything: the app’s list of requested documents (GET /api/v3/loan-applications/{id}/requested-documents) showed both as not uploaded, and the loan showed “additionalDocumentsSubmittedAt: null”. The portal reads GET /api/v3/document-libraries/{userId}/additional-documents/{loanApplicationId}, which returns the customer’s library files for those document types whether or not they were sent for this request. After the customer did submit, the list showed the new files but still dated 26 October.',
     expected: 'Show each requested document as “Waiting for the customer” until it is submitted for this application, then show the file and the date it was submitted; show the request and submission times on the page.',
     area: 'Loan applications (checked by hand)',
+    status: 'Not retested 7 December (needs a pending application with a document request; the test applications that day were declined at once).',
   },
   {
     title: 'Address Verification shows a made-up “processed” time, and “Not started” finds nothing',
     severity: 'Low',
     owner: 'Engineering (admin portal and API)',
     impact: 'Staff can’t tell when an address was handled or find the ones nobody has started, so the queue is hard to work through.',
-    status: 'Retested 2 December: unchanged — every “Processed” time is still the time the page was loaded, and “Not started” still returns nothing although 29 rows have no status.',
+    status: 'Retested 7 December: unchanged — all 32 rows have the same “processed” time, the moment of the request (and an hour behind); 29 rows have no status and the “Not started” filter finds only the 1 row marked NOT_STARTED. Earlier: Retested 2 December: unchanged — every “Processed” time is still the time the page was loaded, and “Not started” still returns nothing although 29 rows have no status.',
     saw: '24 November, Customer Management → Address Verification (reported fixed; it now loads without the server errors of earlier runs): every row’s “Processed” time is the moment the page was loaded (24 Nov 2026, 4:24 PM on all 31; a minute later the API returns a time one minute later). 29 of the 31 have no status (“—”), yet the “Not started” filter returns nothing (status=NOT_STARTED → 0); “Verified” returns the 2 verified ones, which also appear in this “pending” list.',
     expected: 'Show when each address was actually processed (or nothing if not yet), show “Not started” for those not begun so the filter finds them, and keep verified addresses out of the pending list.',
     area: 'Customer Management (checked by hand)',
@@ -209,6 +212,7 @@ const ADMIN_EXTRA_FINDINGS = [
     saw: '24 November, Transactions & Ledger → Transaction Monitor: it lists all 460 wallet movements of every customer, with date, transaction ID, type, category, description, amount and balance after — but no customer name or ID, and the only filter is a date range (no search by customer, transaction ID, type or category). Rows can’t be opened. A transfer shows as two lines (a debit and a “SIM…” credit) whose “balance after” belongs to two different wallets, with nothing to tell them apart. The back end can already return one customer’s history (GET /api/v3/wallet-histories/{userId}).',
     expected: 'Show the customer on each line (linking to Customer 360), let staff filter by customer, transaction ID, type and category, and show a customer’s wallet history on their profile.',
     area: 'Transactions & Ledger (checked by hand)',
+    status: 'Still seen 7 December: the Transaction Monitor columns are date, transaction ID, type, category, description, amount and balance after, with only a Filter button — no customer column or search.',
   },
   {
     title: 'Nano and Payday interest is not worked out by the number of days',
@@ -218,6 +222,7 @@ const ADMIN_EXTRA_FINDINGS = [
     saw: '23 November, loan calculator (POST /api/v3/loan-calculations, “Daily direct”): ₦20,000 at 0.3 costs ₦60 for 7 days and ₦60 for 30 days; the rate is charged once for the whole loan. The loan specification says interest = principal × daily rate × days (₦20,000 for 7 days at 0.30% a day = ₦420; for 30 days = ₦1,800). The portal field is “Flat interest rate (30-day term)”. Nano and Payday were set to 9% per 30-day term (= 0.30% a day) and left at a 30-day tenor only, so no one is overcharged for now.',
     expected: 'Charge daily-rate loans for the days chosen (or used, for early settlement), then offer the 1–30 day (Nano) and 7–30 day (Payday) tenors from the specification.',
     area: 'Loan products (checked by hand)',
+    status: 'Retested 7 December: unchanged — the calculator (Daily direct) charges ₦60 on ₦20,000 at 0.3 for both 7 and 30 days, and ₦1,800 at 9 for both.',
   },
   {
     title: 'The new investment product form drops the withholding-tax setting',
@@ -227,6 +232,7 @@ const ADMIN_EXTRA_FINDINGS = [
     saw: '23 November: Adebanjo RWIN, REAP and RTN were created in the portal and saved with whtApplicable = false; the form removes the field before sending it. It was then switched on through the API, which accepts it.',
     expected: 'Show and send the WHT setting (on by default for these products).',
     area: 'Product Management (checked by hand)',
+    status: 'Not retested 7 December: it needs a new investment product to be created on shared dev.',
   },
   {
     title: 'RWIN set up as the specification describes is refused by the back end',
@@ -236,6 +242,7 @@ const ADMIN_EXTRA_FINDINGS = [
     saw: '23 November: creating Adebanjo RWIN with recurring contributions and tranche top-ups was refused: “A product funded by contributions credits top-ups to the plan; it cannot book them as tranches.” With recurring contributions on, the app could not book it at all (see the app problem “The app says nothing when a booking is refused”). It is now set as a lump-sum product with tranche top-ups.',
     expected: 'Decide which rule is right and align the specification, the back end and the app.',
     area: 'Product Management (checked by hand)',
+    status: 'Not retested 7 December: it needs a new investment product to be created on shared dev.',
   },
   {
     title: 'Notifications sent by the system are not recorded anywhere staff can see',
@@ -245,6 +252,7 @@ const ADMIN_EXTRA_FINDINGS = [
     saw: 'Checked 9 November. Communications → Campaigns, and the notification list behind it, only hold messages staff wrote and sent by hand (each has an admin sender and a recipient segment). Nothing the system sends by itself appears there, although the Tier 1 and Tier 3 test accounts had several loans applied for, approved, offered, accepted, paid out and repaid in the past week. Every messaging page in the portal was checked: Campaigns (menu), its Templates page, the Campaigns “Delivery log” (no longer in the menu since 6 November; its address now sends you back to Campaigns), and Discovery banners (“coming soon”). There is no message centre, inbox or notifications page under any name, the bell-style icon in the header is “Approvals awaiting you”, and the only notification data the portal asks the back end for is the campaign list and the templates. The customers’ own in-app inbox is also empty for all three test accounts.',
     expected: 'Every notification the system sends (in-app, push, email, SMS) should be stored with its recipient, channel, time and delivery status, shown on the customer’s page (for example an Activity or Communications tab) and in a searchable delivery log; and the customer’s inbox should show the in-app ones.',
     area: 'Communications (checked by hand)',
+    status: 'Still seen 7 December: the staff notification list (GET /api/v3/notifications?platform=TREASURY) holds only messages staff wrote by hand; none of the loan or transfer messages customers received are there.',
   },
   {
     title: 'Force close, write-off and penalty waivers skip the approval workflow',
@@ -254,6 +262,7 @@ const ADMIN_EXTRA_FINDINGS = [
     saw: 'On loan #196 (active) the “Force close” dialog, and on loan #169 (overdue) the “Waive penalty” and “Write off” dialogs, each say the action “takes effect immediately, with no second approval”, and ask only for an optional reason. General Approvals has a one-level workflow for each of these three actions (created 23 October), and the page says it decides “who signs off loan force-closes, penalty waivers and write-offs”. The dialogs were opened and cancelled; no action was carried out, so whether the server waits for approval is not yet proven.',
     expected: 'Each action should become a request that waits for the configured approver, and the dialog should say so; a reason should be required.',
     area: 'Loan Management (checked by hand)',
+    status: 'Still seen 7 December: Force close (#217), Write off and Waive penalty (#247) each say “This applies immediately without a second approval” (dialogs opened and cancelled).',
   },
 ];
 
@@ -282,6 +291,7 @@ const ADMIN_JOURNEYS = {
 const ADMIN_CHANGES = {
   since: '30 October',
   items: [
+    ['7 December (afternoon): problems found by hand retested in the portal', 'Unchanged: Force close, Write off and Waive penalty still apply “immediately without a second approval” (dialogs opened and cancelled, nothing changed); Address Verification’s “processed” time and “Not started” filter; the Transaction Monitor still has no customer column or search; the loan calculator still charges Nano and Payday interest once, whatever the number of days; system-sent notifications still don’t appear in the staff list; 7.5% VAT is still kept back from every payout. Revealing a customer’s BVN/NIN is now logged in the main audit log only as “View customer details” (no reveal entry), and the customer’s own Audit tab still says “No audit entries found”. Not retested: requested documents (needs a document request on a live application), and the investment product form’s tax setting and the RWIN contribution set-up (both need a new product on shared dev). A loan check that searched for a fixed customer name was changed to use the first row and the test persona from .env, so no customer name is kept in this public repository.'],
     ['7 December: full re-run — the directory tier filter is fixed', 'Full admin run: 62 passed, 2 failed (both already listed: the loan repayments page error and corridor values stored as fractions), 34 not run. Fixed: filtering the customer directory by tier now lists the customers of that tier. The “search investments by customer name” check failed on the first run because it searched for one particular customer whose plans are no longer listed; search itself works, so the check now searches for the customer on the first row, and it passes. The three 3-day lifecycle plans matured on 6 December: see the Mobile tab and “Problems found” for the interest, maturity and rollover results.'],
     ['3 December: 3-day terms and rate cards added to RTN, RWIN and REAP (test plans that run to the end)', 'So that test investments reach maturity within days, under Product Management → Investment → Edit → “Allowed tenors (days)”: Adebanjo RTN got a 3-day term (it had 30, 60, 90, 120, 180 and 365 days); Adebanjo RWIN got a 3-day term (it had 90 days only); Adebanjo REAP was switched from months to days, keeping its terms and rates (3, 6, 12 and 24 months at 14%, 16.5%, 18% and 18% became 90, 180, 365 and 730 days), and got a 3-day term. Changing the unit from months to days only relabels the numbers, so each term had to be typed again in days. New rate cards (Rate cards tab → “Add rate card”), effective 3 December: RWIN 1–79 days at 14% and REAP 1–75 days at 14%, both labelled “QA 3 days”; RTN’s existing 0–30-day card already covers 3 days. The review step says the change “Takes effect 2026-12-10”, but the app offered the 3-day term straight away; the rate-card label is shown to customers in the app’s rate table. Three 3-day plans were then booked and paid for on a dedicated test account and are left running to maturity on 6 December, when the interest paid will be checked (see the Mobile tab).'],
     ['2 December: address verification retested', 'Customer Management → Address Verification: the “Processed” time is still the moment the page is loaded, and the “Not started” filter still finds none of the 29 addresses that have no status (see “Problems found”). The customer data exposure behind this page is fixed (see the API tab).'],
@@ -340,11 +350,11 @@ const MOBILE_AREAS = {
 const MOBILE_FINDINGS = [
   {
     match: /Personal loan quote/,
-    title: 'The Personal loan repayment breakdown does not open',
+    title: 'The Personal loan quote shows no interest rate for some customers, and the breakdown takes about a minute to open',
     severity: 'High',
     owner: 'Engineering (mobile app and loans)',
     impact: 'Customers cannot see their monthly repayments before applying for a Personal loan; the review screen only shows the total.',
-    status: 'Re-checked 30 November on the 27 November build (code 98): worse — the review now shows “Interest Rate —” and ₦101,000 to repay (₦100,000 plus the ₦1,000 fee, no interest at all), so the automated check stops there. The Personal loans applied for through the API that day were also saved with no interest rate (interestRate null), although the product’s active rate variant sets 8.5% a month for loans under 36 months.',
+    status: 'Retested by hand 7 December (3 December build). The “Interest Rate —” seen by the automated check comes from the customer, not the app build: the Tier 3 test account and the dedicated test accounts in the “poor-performing repeat” category get no rate from the server for any loan product (POST /api/v3/loan-products/check-interest-rate answers interestRate null), while “new” customers get 8.5% a month. On 2 December one of these accounts still got 9% for Payday, so a rate was removed or expired in the admin set-up since then (see “Admin set-up to review”). The app still quotes such a customer “—” and ₦101,000 and lets them go on instead of saying no rate applies. For a “new” Tier 3 customer the quote is right (8.5% a month, ₦126,500 total), and “See Breakdown” now opens, but only after about a minute: ₦41,834 + ₦41,833 + ₦41,833 = ₦125,500, which is still ₦1,000 less than the “Total Repayable” above it. Earlier: re-checked 30 November on the 27 November build (code 98): worse — the review now shows “Interest Rate —” and ₦101,000 to repay (₦100,000 plus the ₦1,000 fee, no interest at all), so the automated check stops there. The Personal loans applied for through the API that day were also saved with no interest rate (interestRate null), although the product’s active rate variant sets 8.5% a month for loans under 36 months.',
     saw: 'Tier 3 test account, Adebanjo Personal, ₦100,000 over 3 months: after the three documents are uploaded, the review screen shows 8.5% a month, a ₦1,000 management fee and ₦126,500 to repay, but tapping “See Breakdown” next to “Estimated Monthly Pay” does nothing (watched for 30 and 60 seconds by hand, and 45 seconds by the automated check). The breakdown opened normally on 2 and 3 November. Reaching the review screen took 9 seconds once and over 20 seconds another time.',
     expected: 'The breakdown should list each month’s repayment, adding up to the total repayable.',
   },
@@ -426,7 +436,7 @@ const MOBILE_FINDINGS = [
     title: 'The loan offer asks the customer to repay ₦865,000 on a ₦100,000 loan',
     severity: 'High',
     owner: 'Engineering (loans and mobile app)',
-    status: 'Fix expected: the team believes recent updates fixed this (23 November). Not yet confirmed: no Personal loan offer has been seen since 2 November (a Public Sector offer, #194, showed the right figures on 4 November), and the automated check only runs while an offer is waiting to be accepted. To confirm: approve a small Personal loan in the admin portal and compare the offer screen with the application.',
+    status: 'Fixed (retested by hand 7 December): a ₦100,000, 3-month Personal loan at 8.5% a month, approved in the admin portal, now shows “Interest Fee (8.5%) ₦25,500.00 · Repayment Amount ₦125,500.00” on the offer screen. The test offer was declined.',
     impact: 'Customers are asked to accept terms that are wildly wrong.',
     saw: 'The offer screen’s repayment amount does not match either loan interest rule (see the technical report for the figures).',
     expected: 'The offer should show the same terms as the application and the admin portal.',
@@ -516,7 +526,7 @@ const MOBILE_EXTRA_FINDINGS = [
     title: 'A new RWIN investment is shown as active and earning although nothing was paid in',
     severity: 'High',
     owner: 'Engineering (mobile app and investments)',
-    status: 'Still seen 3 December (code 98 build), now for RTN as well: booking ends on “Your ₦0.00 Adebanjo RTN is now active”, and RWIN on “Your ₦0.00 … is now active”, while the server holds both as waiting for funding. REAP says its “first debit … will be automatically processed” today, but nothing was taken from the wallet. The plans had to be paid for through the API.',
+    status: 'Still seen 7 December (3 December build): a ₦50,000 3-day RWIN booked on a dedicated test account ended on “Your ₦0.00 Rosabon Win Big Note is now active and earning interest”, while the server held it as “Awaiting funding” (#149). Before that, still seen 3 December (code 98 build), now for RTN as well: booking ends on “Your ₦0.00 Adebanjo RTN is now active”, and RWIN on “Your ₦0.00 … is now active”, while the server holds both as waiting for funding. REAP says its “first debit … will be automatically processed” today, but nothing was taken from the wallet. The plans had to be paid for through the API.',
     impact: 'Customers are told their money is invested and earning interest when no money has been taken and the plan is only waiting for funding, so they may never fund it and expect interest that will not come.',
     saw: '30 November, 27 November build, Tier 1 test account: Grow → Rosabon Win Big Note → New Investment, ₦100,000 for 90 days, terms accepted, “Create Goal”. The app showed “Investment confirmed! Your ₦100,000 Rosabon Win Big Note is now active and earning interest”, and the plan page “Total amount placed” with “Day 0/90”. The server saved the plan as PENDING_FUNDING with a principal of ₦0, and nothing was taken from the wallet. The two test plans made this way (#123, #124) were cancelled straight after.',
     expected: 'Either take the amount from the wallet (or ask how to pay) when the plan is created, or say clearly that the plan is waiting for funding and how to fund it; never call an unfunded plan active.',
@@ -539,6 +549,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: '3 December (code 98 build), RWIN: from the new plan’s page, Back goes to “Investment confirmed!”, then to the booking summary with “Create Goal” still enabled, then through the booking steps to the product page.',
     expected: 'After booking, Back should go to the product page or Grow, not into the finished booking.',
     area: 'Investing (tried by hand)',
+    status: 'Still seen 7 December: Back from “Investment confirmed!” returns to the RWIN summary with “Create Goal” enabled.',
   },
   {
     title: 'The RWIN page hides its rate table once the customer has a plan',
@@ -626,7 +637,7 @@ const MOBILE_EXTRA_FINDINGS = [
     title: 'New investment plans cannot be paid for in the app',
     severity: 'High',
     owner: 'Engineering (mobile app)',
-    status: 'Still seen 3 December (code 98 build): on a dedicated test account holding about ₦10M, Top up → “Add ₦…” on an RWIN plan still does nothing (no PIN prompt, no message, no request to the server). The 3-day test plans were paid for through the API with the transaction PIN.',
+    status: 'Still seen 7 December: on the new RWIN #149 (dedicated test account, about ₦8.9M in the wallet), Top up → “Add ₦50,000” did nothing for 30 seconds, and no PIN prompt appeared after leaving the screen either; the plan was paid for through the API with the transaction PIN and runs to 10 December. Still seen 3 December (code 98 build): on a dedicated test account holding about ₦10M, Top up → “Add ₦…” on an RWIN plan still does nothing (no PIN prompt, no message, no request to the server). The 3-day test plans were paid for through the API with the transaction PIN.',
     impact: 'A customer can book REAP, RWIN or RTN, but the plan stays unpaid at ₦0 and never starts earning; there is no way in the app to put money into it.',
     saw: '23 November, with the new Adebanjo REAP, RWIN and RTN products: every booking (Tier 1, 2 and 3 test accounts) ended as “PENDING_FUNDING” with ₦0 in the back end, and the wallet was not charged, although the Tier 2 wallet held about ₦9.96M. On the plan, “Top up” → “Add ₦50,000” does nothing: no PIN prompt, no request to the server, no message. The back end itself works: the same plans were paid from the wallet through the API with the transaction PIN (POST /api/v3/investments/{id}/funding), and went ACTIVE with the right amounts.',
     expected: 'Booking (or “Top up”) should ask for the transaction PIN and take the amount from the wallet, as the RWIN and RTN specifications describe, and say clearly if the wallet is short.',
@@ -640,6 +651,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: '23 November: RTN and RWIN end on “Investment confirmed! Your ₦0.00 Adebanjo RTN is now active and earning interest.” For RWIN the first attempt also showed “0% p.a.” and no tenor or maturity date. REAP’s screen was correct (“Your first debit of ₦3,263.86 will be automatically processed on 23 November 2026”).',
     expected: 'Show the booked amount, rate, tenor and maturity, and say “waiting for payment” until the plan is funded.',
     area: 'Investing (tried by hand)',
+    status: 'Partly fixed (7 December): the RWIN success screen now shows the rate (14% p.a.), tenor (3 Days) and maturity date (10 December 2026), but the amount is still “₦0.00” and the plan is still called “active and earning interest”.',
   },
   {
     title: 'RWIN booking misses the 30-day holding confirmation, and auto-rollover starts off',
@@ -649,6 +661,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: '23 November: the RWIN booking has no “I understand the 30-day minimum holding period” checkbox (required by the RWIN specification, step 6), and the plans were saved with auto-rollover off, while the specification says it is on by default.',
     expected: 'Add the required acknowledgement and default auto-rollover to on for RWIN.',
     area: 'Investing (tried by hand)',
+    status: 'Still seen 7 December: the RWIN summary has only the terms checkbox, and “Enable Auto-Rollover” starts off.',
   },
   {
     title: 'The app says nothing when a booking is refused',
@@ -677,14 +690,16 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: '23 November, Tier 3 inbox (same text in the back end): “We have received your payment of NGN216000”; “NGN200000.00 credited to your wallet 211. Repayment due on 2026-12-18T07:39:59.910”; “You qualify for NGN200000.00”. In the list, “Loan Disbursed” and “Agreement Executed” are cut off with “…”, hiding the due date and where the documents are.',
     expected: 'Write amounts as ₦216,000.00, dates as 18 December 2026, keep the loan reference apart from “your wallet”, and let the important part of a message fit.',
     area: 'Notifications (checked by hand)',
+    status: 'Mostly fixed (retested 7 December): loan messages sent since 20 November read “₦100,000.00 has been credited to your wallet. Loan ID: 217. Repayment due on 20 Dec 2026.” and “You qualify for ₦100,000.00. Loan ID: 217.” To close once the cut-off titles in the app’s list are checked on a new loan message.',
   },
   {
-    title: 'An overdue Payday loan is not marked overdue',
+    title: 'A late Payday loan skips “overdue”, goes into default, and disappears from the customer’s app',
     severity: 'High',
     owner: 'Engineering (loans back end and mobile app)',
     impact: 'Customers aren’t told a Payday loan is late, and any late-payment rules (penalty, reminders, credit score) may never start for these loans.',
+    status: 'Retested 7 December — changed, still wrong. Payday loans past their due date are no longer left “ACTIVE”: they show “DEFAULT”. But (1) a test Payday loan (₦62,300, due 6 December) was already “DEFAULT” on 1 December, five days before it was due, and never showed “OVERDUE”; (2) a customer in default sees nothing about it in the app — Borrow shows the normal product list with “Get ₦20,000 instantly — Apply now”, Home doesn’t mention it, and the server’s “my active loan” call (GET /api/v3/loan-applications/my-active) answers empty for loans in DEFAULT; (3) the same customer can open a new Payday application (not submitted). Another test account has an overdue Nano loan and a defaulted ₦500,000 Payday loan (due 30 October): Borrow shows the Nano loan correctly (“Payment Overdue — 8 days past due”, Make Repayment) and nothing at all about the Payday loan. The original loan from 18 November has since been repaid. No Payday loan can be made to fall due sooner: its 30-day tenor can’t be changed in the admin portal.',
     saw: '18 November: the Tier 3 test account’s Payday loan (₦200,000 + ₦16,000 interest) was due on 12 November. Six days later the back end still has it as “ACTIVE”, and the app’s Borrow tab shows “TOTAL REPAYABLE ₦216,000.00 · Payment Due · Due Date 12 November 2026” with no overdue warning. A Public Sector loan due on 15 November on another account was marked “Overdue” with an overdue banner within 3 days.',
-    expected: 'A loan past its due date (after any grace period) should be marked overdue in the same way for every product, and the app should say so. If Payday loans have a grace period, the app should show when it ends.',
+    expected: 'A loan past its due date (after any grace period) should be marked overdue in the same way for every product, and the app should say so. If Payday loans have a grace period, the app should show when it ends. A loan should only go into default after it is overdue, and a defaulted loan must stay visible to the customer with a way to repay it; a customer in default should not be offered a new loan.',
     area: 'Borrowing (tried by hand)',
   },
   {
@@ -695,6 +710,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: '18 November, overdue Public Sector loan (₦3,000,000, 12 months, 4% a month, reducing balance): straight after signing in, Borrow showed “TOTAL OUTSTANDING ₦3,120,000.00” and “Overdue ₦260,000”. About a minute later it changed to ₦3,780,000.00 and ₦370,000, which match the back end’s schedule (₦780,000 interest; first instalment ₦370,000). The first figures treat 4% as a yearly rate. Seen once; reopening Borrow afterwards always showed the correct figures.',
     expected: 'Show a loading state until the real figures arrive, never amounts worked out another way.',
     area: 'Borrowing (tried by hand)',
+    status: 'Not retested 7 December: no overdue monthly (Public Sector or Personal) loan exists on dev now.',
   },
   {
     title: 'A waived penalty is not explained to the customer',
@@ -704,6 +720,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: '18 November, overdue loan whose penalty was waived in admin: Borrow and the Pay Now sheet show only the instalment (₦370,000). Nothing mentions a penalty or that it was waived, and the sheet calls the ₦370,000 instalment “Loan Amount”.',
     expected: 'Show a “Penalty waived” note (or a ₦0 penalty line) on overdue loans, and label the sheet’s figure “Amount due”.',
     area: 'Borrowing (tried by hand)',
+    status: 'Not retested 7 December: no loan with a waived penalty exists on dev now. The overdue Nano loan seen that day warns of “continuous late penalty fees” but shows no penalty line (its total is principal + interest only).',
   },
   {
     title: 'Investments cannot be paid for in the app',
@@ -713,6 +730,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: 'Tier 2 test account, 4 November build, with ₦9,900,707.51 in the wallet: an RWIN goal (#85), a REAP goal (#86) and an RTN note (#87) were created, then “Top up” → “Add ₦…” was tapped on each. Nothing happens: no PIN prompt, no message, and the wallet is not charged. All three stay “waiting for funding”. Calling the back end’s funding service directly answers “Your transaction PIN is required”, so the app appears never to ask for the PIN it needs.',
     expected: 'Tapping “Add” should ask for the transaction PIN, take the amount from the wallet and start the plan (for an upfront RTN, also pay the interest to the wallet).',
     area: 'Investing (tried by hand)',
+    status: 'Still seen 7 December (3 December build): “Add ₦50,000” on a new RWIN does nothing (see “New investment plans cannot be paid for in the app”).',
   },
   {
     title: 'Unpaid investments are described as active and auto-debited',
@@ -722,15 +740,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: 'After creating the RWIN and REAP goals the app said “Your first debit of ₦… will be automatically processed on 4 November 2026”, but the plans are saved with automatic debit switched off and nothing was taken that day. Overnight the next payment date moved on to 5 December, still with nothing taken and no missed payment recorded. After placing the RTN note it said “Investment confirmed! Your ₦0.00 Rosabon Treasury Note (RTN) is now active and earning interest”, while the note is unpaid. The RTN confirmation also offers “Top up”, which RTN does not allow.',
     expected: 'Until the first payment succeeds, say the plan is waiting for payment, by when, and how to pay.',
     area: 'Investing (tried by hand)',
-  },
-  {
-    title: 'Home counts ₦300,000 in plans the customer does not have',
-    severity: 'Medium',
-    owner: 'Engineering (investments)',
-    impact: 'The total balance on Home is overstated by ₦300,000.',
-    saw: 'Tier 2 test account: Home shows a total balance of ₦10,200,707.51 (wallet ₦9,900,707.51 plus ₦300,000 in plans), but Grow shows “Active Plans (0)” and every plan on the account is unpaid, with ₦0 in it.',
-    expected: 'The total balance should only count money actually held in plans.',
-    area: 'Investing (tried by hand)',
+    status: 'Still seen 7 December: an unpaid RWIN is announced as “active and earning interest” (see “A new RWIN investment is shown as active…”).',
   },
   {
     title: 'New customers cannot finish sign-up: the Smile ID selfie is refused as “Unauthorized”',
@@ -740,6 +750,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: '11 November, 9 November build, a new sign-up with a real phone number, BVN and the tester’s own face (laptop webcam). Phone code, email, passcode and BVN all worked, and the BVN matched NIBSS (“Is this you?”). The Smile ID selfie screen then opened, took the selfie and the smile, and asked “Is this a good quality selfie?”. After “Yes, use this” it showed “Your selfie failed to process — Unauthorized”, and “Retry” failed the same way (4 tries). The app’s log shows why: before anything is uploaded, the Smile ID library asks Smile ID’s test service for permission (POST testapi.smileidentity.com/v1/auth_smile) and is refused every time (HTTP 400, “Error authenticating request”). This points to the Smile ID partner ID, key or signature the app gives the library, not to the selfie itself. The earlier start-up error (“smile_config.json not found”) no longer appears in this build.',
     expected: 'With valid Smile ID test credentials, the selfie should be accepted and sign-up should go on to step 4. If the check can’t run, the app should fall back to the selfie upload, as this build is meant to, and show a message a customer can act on, not “Unauthorized”.',
     area: 'Sign-up (tried by hand)',
+    status: 'Not retested 7 December: a new sign-up needs a phone number and email the tester controls to receive the codes (requested). The three sign-up problems stay open until then.',
   },
   {
     title: 'A sign-up stopped part-way leaves an account that cannot sign in',
@@ -762,14 +773,22 @@ const MOBILE_EXTRA_FINDINGS = [
   // Found by hand on 2 November (30 October build) and not yet covered by an automated check —
   // the rest of that round's findings are in MOBILE_FINDINGS, matched to mobile/specs/journeys.
   {
-    title: 'A customer with no address on file is told they can no longer change it',
-    status: 'Reported fixed (24 November); retested the same day on the 23 November build: still fails. The Tier 2 test account (no address on file) filled in street, Lagos, Agege and a landmark, pressed “Save changes” and got “Address Not Found”: the app calls PUT /api/v3/users/change-residential-address, which answers 404 because there is no address to change, and the address is not stored (GET /api/v3/users/residential-address still answers “Residential address not found”). The profile keeps showing the typed address until it is reopened. The state list also spells Bayelsa as “Bayesla”.',
-    severity: 'Medium',
-    owner: 'Engineering (mobile app and API) and Product',
-    impact: 'Customers without an address cannot add one, although an address is normally needed for KYC.',
-    saw: 'The Tier 3 test account’s profile shows no address (“Add your address”). Adding one and pressing “Save changes” briefly shows “You can no longer update your residential address”, and nothing is saved.',
-    expected: 'A customer with no address on file should be able to add one — or, if one is on file, the profile should show it and explain how to change it.',
+    title: 'The state list misspells Bayelsa and is out of order',
+    severity: 'Low',
+    owner: 'Engineering (mobile app or reference data)',
+    impact: 'Customers in Bayelsa see their state misspelt, and states are harder to find in an unsorted list.',
+    saw: '7 December (3 December build), Profile → Address → State: the list reads Abia, Anambra, Adamawa, Lagos, Akwa Ibom, Bauchi, “Bayesla”, Benue…',
+    expected: 'Spell it “Bayelsa” and sort the states alphabetically (the search box can stay).',
     area: 'Profile (tried by hand)',
+  },
+  {
+    title: '“Decline Offer” does nothing until the customer leaves the offer screen',
+    severity: 'Medium',
+    owner: 'Engineering (mobile app)',
+    impact: 'A customer who wants to refuse a loan offer taps “Decline Offer” and nothing happens; the decline sheet only pops up later, over whatever screen they moved to, which is confusing and makes it easy to accept by mistake.',
+    saw: '7 December (3 December build), approved Personal loan offer: “Decline Offer” was tapped and the screen watched for 60 seconds — nothing. As soon as the Settings tab was opened, the “Decline Loan? — Reason for decline” sheet appeared over it. Choosing a reason and Submit then declined the offer correctly (“No problem, you have declined this offer”). Seen twice, on two accounts.',
+    expected: 'The decline sheet should open straight away on the offer screen.',
+    area: 'Borrowing (tried by hand)',
   },
   {
     title: 'Loan documents are marked “Verified” the moment they are uploaded',
@@ -779,16 +798,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: 'Applying for a Personal loan (2 November) asked for a statement of accounts, NIN document and utility bill, although the admin portal shows this customer uploaded all three on 21 October. A blank test PDF uploaded for each was immediately labelled “Verified”. Still happening on 3 November: a Public Sector application asked for all 6 documents again (the customer had a Public Sector loan in October), and each blank PDF showed “Verified” at once.',
     expected: 'Documents already on file should be reused, and new uploads should show “Uploaded” or “Pending review” until someone checks them.',
     area: 'Borrowing (tried by hand)',
-  },
-  {
-    title: 'The loan offer asks the customer to repay ₦865,000 on a ₦100,000 loan',
-    severity: 'High',
-    owner: 'Engineering (loans and mobile app)',
-    status: 'Fix expected: the team believes recent updates fixed this (23 November). Not yet confirmed: no Personal loan offer has been seen since 2 November (a Public Sector offer, #194, showed the right figures on 4 November), and the automated check only runs while an offer is waiting to be accepted. To confirm: approve a small Personal loan in the admin portal and compare the offer screen with the application.',
-    impact: 'Customers are asked to accept terms that are wildly wrong. Most would decline; anyone who accepts is agreeing to repay more than eight times what they borrowed.',
-    saw: 'Loan #189 (₦100,000 over 3 months at 8.5% a month, approved in the admin portal) showed “Interest Fee (8.5%) ₦765,000.00 · Repayment Amount ₦865,000.00 · Repayment Date 31 January 2027” on the offer screen — 8.5% charged per day for 90 days, in one payment. When applying, the same loan showed ₦125,500 over three monthly payments, and after acceptance the loan screen shows ₦125,500 outstanding.',
-    expected: 'The offer should show the same terms as the application and the admin portal: ₦125,500 in three monthly payments of about ₦41,833 (“Monthly equal”), the first on 2 December 2026.',
-    area: 'Borrowing (tried by hand)',
+    status: 'Still seen 7 December (3 December build): a Personal application asked again for a statement of accounts, NIN document and utility bill, and each blank test PDF showed “Verified” at once.',
   },
   {
     title: 'Loan screens show a fee that is never charged, and hide the 7.5% VAT that is',
@@ -798,6 +808,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: 'Personal loan #189 (2 November): the review screen showed “Management Fee (1%) ₦1,000” and “Total Repayable ₦126,500”, while its own schedule adds up to ₦125,500. The admin portal shows a ₦0 management fee, and no fee was charged. Instead, when ₦100,000 was paid out, ₦7,500 was taken straight back as “Loan VAT” (wallet credited ₦92,500). Same on 3 November with Public Sector loans. Application #191 (₦300,000): the review screen shows “Management Fee (1%) ₦3,000” and “Total Repayable ₦345,000”, its schedule adds up to ₦342,000, and the saved application has a ₦0 fee and 7.5% VAT. VAT is not mentioned on any application or offer screen.',
     expected: 'Every charge should be shown, with the correct amount, before the customer accepts. Finance should confirm whether VAT applies to the amount lent (VAT normally applies to fees).',
     area: 'Borrowing (tried by hand)',
+    status: 'Still seen 7 December: the Personal review screen shows “Management Fee (1%) ₦1,000” and ₦126,500 to repay; the offer screen shows neither the fee nor any VAT (₦125,500); nothing mentions VAT. The latest Payday payout (2 December, ₦100,000) again credited ₦92,500.',
   },
   {
     title: 'Times are shown an hour behind Nigerian time',
@@ -807,6 +818,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: 'The loan payout made at about 3:30 PM (WAT) on 2 November appears in the app’s activity as 02:30 PM. The admin portal shows the application created at 1:56 PM when it was submitted at about 2:56 PM. Still the same on 3 November: an investment made from the admin portal just before 6 PM shows as 04:58 PM, and a loan paid out at about 7:30 PM shows as 06:30 PM.',
     expected: 'Times should be shown in Nigerian time (WAT, UTC+1).',
     area: 'Times and dates (tried by hand)',
+    status: 'Still seen 7 December, and the back end mixes the two: a loan applied for at 2:18 PM WAT is recorded as 13:18, the Address Verification “processed” time is an hour behind, and the portal’s Transaction Monitor lists the 00:00 interest payouts of 6 December as “05-12-2026 11:00 PM” — while the audit log records the same afternoon’s actions in WAT.',
   },
   // Found by hand on 3 November (3 November build): Public Sector loan application.
   {
@@ -817,6 +829,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: 'The Public Sector product’s corridor (Lagos Civil Servants) allows ₦200,000 to ₦10,000,000. The app accepted ₦100,000 and ₦11,000,000, quoted them (₦11,000,000 over 6 months: ₦12,540,000 to repay), and went on to the documents step without any message.',
     expected: 'Amounts below the minimum or above the maximum should be refused with a clear message, before documents are asked for.',
     area: 'Borrowing: Public Sector (tried by hand)',
+    status: 'Still seen 7 December: ₦11,000,000 over 6 months went straight to the documents step with no message. Dev now has three active corridors (₦30,000–₦2,000,000, ₦50,000–₦1,000,000 and ₦200,000–₦10,000,000), so ₦11,000,000 is above every one of them; the amount screen shows no minimum or maximum.',
   },
   {
     title: 'The Public Sector application skips the employer and payroll steps',
@@ -826,14 +839,22 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: 'The app goes straight from amount, tenure and purpose to documents. It never asks the customer to find their employer (corridor), for an IPPIS or staff number, or for a retirement date. No affordability (salary × DTI) check is shown. Above the ₦1,000,000 control-gate threshold set in the admin portal, it asked for the same 6 documents, with no house visit, cheques or utility bill.',
     expected: 'As the Public Sector loan specification (§3–§4) describes: employer search and corridor confirmation, the corridor’s ID number, a retirement date (tenor capped at the months left before retirement), a live affordability cap, and the extra requirements above the corridor threshold.',
     area: 'Borrowing: Public Sector (tried by hand)',
+    status: 'Still seen 7 December: amount, tenure and purpose, then straight to documents (now only a payslip and a driver’s licence); no employer, ID number, retirement date or affordability step.',
   },
 ];
 
 /** Activities done by hand in the app on 2 November (30 October build), with the outcome. */
 const MOBILE_JOURNEYS = {
-  when: '2–24 November, 30 October, 3, 4, 9, 18 and 23 November builds',
+  when: '2 November – 7 December, 30 October to 3 December builds',
   intro: 'A tester used the app like a customer with the Tier 1 and Tier 3 test accounts (Tier 2 is on hold). Real records were created on the test system; test data was removed where possible. The main journeys are now automated checks (Investing, Borrowing, Profile and Account in the table above), so they re-run on every new build.',
   items: [
+    ['7 Dec (3 December build): Personal loan ₦100,000 over 3 months — quote, breakdown and offer', 'ok', 'A “new” Tier 3 customer: quote 8.5% a month, ₦1,000 fee, ₦126,500 total; See Breakdown opened after about a minute (3 × ~₦41,833 = ₦125,500); documents marked “Verified” at upload. The BVN credit-check step was not completed (the test BVN is not on file), so the application was sent as the app sends it and approved in admin. Offer: Interest Fee (8.5%) ₦25,500.00, Repayment ₦125,500.00 — the ₦865,000 problem is fixed. “Decline Offer” only opened its sheet after leaving the screen (see “Problems found”); the offer was declined.'],
+    ['7 Dec (3 December build): Payday loans past their due date', 'bad', 'Marked “DEFAULT” (one five days before it was due), never “OVERDUE”, and not shown anywhere in the app; the customer can start a new Payday application (see “Problems found”). An overdue Nano loan is shown correctly (“Payment Overdue — 8 days past due”).'],
+    ['7 Dec (3 December build): Public Sector amounts', 'bad', '₦11,000,000 (above every corridor) goes straight to documents; no employer or payroll step.'],
+    ['7 Dec (3 December build): add an address when none is on file', 'ok', 'Street, Lagos, Agege and a landmark saved: “Address updated ✓”, and the server returns the new address. Fixed. The state list still misspells Bayelsa.'],
+    ['7 Dec (3 December build): log out', 'ok', 'Settings → Log out asks “Are you sure you want to log out?”; LOG OUT returns to the sign-in screen. Fixed.'],
+    ['7 Dec (3 December build): book and pay a 3-day RWIN (₦50,000)', 'bad', 'Booked; success screen says “Your ₦0.00 … is now active and earning interest” while the server holds it awaiting funding; “Add ₦50,000” does nothing; Back returns to a live “Create Goal”; auto-rollover starts off and there is no 30-day holding confirmation. Paid through the API (#149) so it runs to 10 December.'],
+    ['7 Dec (3 December build): Home balance', 'ok', 'Home now shows “WALLET BALANCE” — exactly the wallet, with no plans added — so the ₦300,000 overstatement is gone.'],
     ['24 Nov (23 November build): wallet — account number, fund, balance and send (tickets 720, 739, 741–743)', 'bad', 'Account number: all three test accounts have a dedicated Wema account number, shown on Fund → Bank Transfer with a Copy button. Fund: a ₦1,000 test bank transfer into the Tier 2 account number credited the wallet at once; the balance and Recent Activity (“Wallet Funded +₦1,000.00”) updated correctly, but no notification was sent. Balance: the Home balance matched the back end after each step. Send: ₦100 to the Tier 3 account (Wema Bank) — bank search, name lookup, PIN and receipt work, the money arrived and both customers were notified; the fee and stamp duty shown are wrong and not charged (see “Problems found”). The bank picker suggests only four banks (Paycom, Keystone, Hayat Trust MFB, Polaris), but search finds the rest.'],
     ['23 Nov (23 November build): book Adebanjo REAP, RWIN and RTN as Tier 1, 2 and 3', 'bad', 'Tier 1: REAP goal booked (₦10,000 target, 3 months, 14%); RWIN and RTN correctly blocked (“This investment isn’t available on your current tier”). Tier 2: all three booked (REAP ₦10,000 target; RWIN ₦50,000 for 90 days at 14%; RTN ₦1,000,000 for 90 days at 25%). Tier 3: all three booked. None could be paid for in the app (see “Problems found”); paid through the API instead with the transaction PIN: Tier 2’s three plans and Tier 3’s REAP and RWIN went ACTIVE (Tier 2’s wallet went down by exactly ₦1,053,263.86). Tier 3’s RTN was refused for lack of funds (₦968k left) and Tier 1 has no PIN or money, so those two stay unpaid. Projections were right once RWIN was set as a lump-sum product (₦1,553.43 on ₦50,000 for 90 days at 14%, net of 10% WHT).'],
     ['23 Nov (23 November build): notifications after the bookings', 'bad', 'No notification for any booking, payment or product retirement; older loan messages show raw amounts and dates (see “Problems found”).'],
@@ -865,6 +886,7 @@ const MOBILE_JOURNEYS = {
 const MOBILE_CHANGES = {
   since: '3 November',
   items: [
+    ['7 December (afternoon): old problems retested by hand', 'Every problem found by hand was retried where dev allows it, with the same product and process on dedicated test accounts (test loans declined afterwards). Fixed: the loan offer’s ₦865,000 repayment (now ₦125,500 for ₦100,000 over 3 months), adding an address when none is on file, Log out, and Home counting unpaid plans. Changed but still wrong: a late Payday loan now goes to “DEFAULT” (once before its due date) instead of staying “ACTIVE”, and then disappears from the app. Explained: the Personal quote’s “Interest Rate —” happens for customers in the “poor-performing repeat” category, who now get no loan rate from the admin set-up; a “new” customer gets the right quote, and its breakdown opens after about a minute. Still open: investments can’t be paid for in the app, unpaid plans called active, documents “Verified” at upload, Public Sector limits and steps, the hidden 7.5% VAT, times an hour behind. New: “Decline Offer” only opens after leaving the screen, and the state list misspells Bayelsa. Not retested: sign-up and selfie (needs a phone number the tester controls), wrong amounts after sign-in and the waived-penalty note (no such loan on dev now).'],
     ['7 December: full re-run (3 December build) and the 3-day plans checked at maturity', 'No new build since 3 December. Results: 27 passed, 6 problems, the same problems as on 3 December (+234… sign-in, slow 080… sign-in, long plan names, Tier 3 identity steps, Personal loan quote without a rate, card funding). The first attempt was discarded: the emulator had no working DNS on this network, so every sign-in showed “No internet connection”; it was restarted with Google DNS and software graphics and run again. Maturity of the 3-day plans booked on 3 December (dedicated test account, auto-rollover off): interest was paid to the wallet at 00:00 on 6 December — RTN ₦1,849.32 (at 25%, not the 20% shown), RWIN ₦103.56 (exactly as projected), REAP ₦103.49 (daily compound interest; the app projected ₦103.46). REAP then returned its ₦99,896.55 and closed as “target missed”; RTN and RWIN kept their ₦1.1M principal. The app shows ₦0 interest on every matured plan, and no notification was sent. On 7 December the RTN was rolled over in the app for another 3 days (principal only): the screen showed 10% and 20%, and the server booked 20% — new placement ₦1,000,000, 7–10 December, expected ₦1,479.45 interest after tax. RWIN’s withdrawal is refused by the 30-day minimum hold. See “Problems found”.'],
     ['3 December: new build (3 December, code 98) tested; long-name check added; 3-day plans left running', 'The 3 December build (45 MB, still version code 98) was installed and every check run: 28 passed and 5 failed, the same as on 30 November (the 080… sign-in failure is only slowness). The team reported that long plan names no longer spill off the screen; a new automated check books an RWIN plan with a 70-character name and checks the booking summary, plan page, top-up screen and product page. Only the plan page is fixed (see “Problems found”). The RWIN product page now hides the rate table once the customer has a plan, so the checks recognise that page by “Your investments” too. Tried by hand: a ₦200,000 wallet-to-wallet transfer (Tier 2 to Tier 1) worked with no fees shown or charged and both sides notified; Top up still does nothing; RTN bookings are saved at 25% after the app showed 20%. With 3-day terms added in admin (see the Admin tab), three plans were booked and paid for on a dedicated test account and left to mature on 6 December: RTN ₦1,000,000 (expected ₦1,479.45 interest after 10% tax at the 20% shown, or ₦1,849.32 at the 25% saved), REAP aiming for ₦100,000 (₦99,896.55 paid in, ₦103.45 interest at 14%) and RWIN ₦100,000 (₦103.56 interest at 14%). The app’s projections matched these to the kobo. The payouts will be checked at maturity.'],
     ['30 November: new build (27 November, code 98) tested; checks updated', 'The app was tested on the 27 November build. Grow now shows the admin product names (“Rosabon Win Big Note”, “Rosabon Earning Plan”, “Rosabon Treasury Note”) without the (RWIN)/(REAP)/(RTN) codes and lists active plans by product slug, so the checks now match by product family. The RWIN flow’s button is now “New Investment”, step 2 no longer asks how often to save (one 90-day tenor, ₦50,000 minimum, interest shown after 10% WHT, which adds up), and the end screen says “Investment confirmed!” — although the plan is only waiting for funding (see “Problems found”). The Next of Kin form asks for an optional email instead of an address and its button says “Save Changes”. “Log out” works: the row sits under the bottom tab bar until the page is scrolled, and the app now asks “Are you sure you want to log out?”; the check scrolls and confirms. Signing in with 080… reached the passcode in 5 seconds by hand (52 seconds during the morning run), while +234… is still refused. The Personal loan quote now shows no interest at all, and card funding still does nothing for a customer without a saved card (see “Problems found”). The emulator now uses Google’s DNS server, because this network’s own DNS server doesn’t answer.'],
@@ -1567,7 +1589,8 @@ const apiAreaName = (tag) => (tag === 'lead-api-resource' ? 'Leads' : tag.replac
 
 /** What the latest backend update changed, written up after each re-run (shown above the live comparison). */
 const API_UPDATES = [
-  ['7 December: full re-run — credit reports fixed', 'Full run: 145 passed, 19 checks flagged (13 not run); the same as 30 November except one fix: credit reports for a loan (GET /api/v3/loan-applications/{id}/credit-reports) now answer for every loan tried. Wema account balance now fails with “Unable to reach Wema: 522” after 19.7 seconds. The investment endpoints were also used to follow the 3-day lifecycle plans to maturity and rollover (see the Mobile tab).'],
+  ['7 December (afternoon): problems found by hand retested', 'Every API problem found by hand was tried again on dedicated test accounts (test loans #280–#284 declined straight after; one test beneficiary deleted). Fixed: the staff loan list no longer breaks on loans of deleted customers. Not fixed after all: credit reports — the morning run passed, but 4 of the 12 newest loans (#276–#278, #280) still answer 500. Unchanged: any customer can read every customer’s loans; out-of-range Personal (₦50,000) and Payday (₦5,000) loans are approved at once with no workflow; a missing loan length gives 500; the repayment collections list gives 500; every loan, including today’s, has credit score 569; the bank-statement check passes loans it skipped; a fake bank code is accepted for a beneficiary; wallet history puts credits in “debit”. Also seen: the “my active loan” call answers empty for a customer whose loan is in DEFAULT, so the app shows no loan (see the Mobile tab). Loan approvals answer 500 (but still approve) when the application has no interest rate.'],
+  ['7 December: full re-run — credit reports fixed (not confirmed that afternoon)', 'Full run: 145 passed, 19 checks flagged (13 not run); the same as 30 November except one fix: credit reports for a loan (GET /api/v3/loan-applications/{id}/credit-reports) now answer for every loan tried. Wema account balance now fails with “Unable to reach Wema: 522” after 19.7 seconds. The investment endpoints were also used to follow the 3-day lifecycle plans to maturity and rollover (see the Mobile tab).'],
   ['2 December: address verification and Wema balance retested', 'Fixed: customers can no longer read the pending address verifications of other customers — GET /api/v3/users/pending-address-verification now refuses them (403), and staff still get the list. Still open: the “Processed” time and the “Not started” filter (see the Admin tab). Wema account balance (GET /api/v3/wema/{accountNumber}/balance) no longer says “Vendor not found”: it answers 400 with a Cloudflare “Just a moment…” page, and after a few tries Cloudflare’s “error code 1015” (too many requests), so the call is now blocked before it reaches Wema. Wema bill payments still fail with a server error (500).'],
   ['30 November: full re-run and loan retest — Nano is fixed, nothing else reported is', 'Full run: 144 passed, 19 problems (13 not run). Nano applications are fixed: they answer at once and are paid out again (no more time-outs). Still open: any customer can read every customer’s loan applications; Nano, Personal and Payday still accept amounts and tenors outside the product settings and approve out-of-range amounts with no workflow; a missing loan length still crashes the server; the repayment collections list still fails (500), and credit reports fail for the newest loans. New: the overdue-loans list now answers a customer with a server error (500) instead of the data. Retired loan products are now refused, after the KYC tiers were set (see the admin section). The Tier 1 test customer turned out to be Tier 3 with employment details, so its Public Sector and Payday applications being accepted is expected; the Public Sector gate and the Payday tier rule need a real Tier 1 account to retest. Test loans #262–#275 were closed straight after.'],
   ['25 November (night): full re-run', 'Run after dev recovered (no slow answers, 2.9 minutes): 145 passed, 19 problems — the same as that morning apart from two. The loan repayment collections list still fails with a server error (see “Loans of a deleted customer break the staff loan list and the repayment collections”), and the list of account freezes (GET /api/v3/account-controls) now returns a review date as a list of numbers instead of text — probably a freeze added that day. These are the automatic results now shown.'],
@@ -1736,6 +1759,7 @@ function readApi() {
     impact: 'Customers can save recipients that can never be paid (a bank that doesn’t exist), and must delete and re-add a recipient to correct a typo.',
     saw: 'Signed in as a test customer: POST /api/v3/user-account-beneficiaries saved a recipient with bank code “999” and bank name “Not A Bank” (201; still so on 19 November). Currency is fixed: since 19 November anything other than NGN is refused (“Currency can only be NGN”). There is no endpoint to change a saved recipient: PUT and PATCH on /api/v3/user-account-beneficiaries/{id} answer 405. What works: a recipient with a real-style name and a 10-digit account number saves; “abc” or a 5-digit number is refused; the same recipient can’t be saved twice; another customer can’t see, search or delete it; delete works, and deleting again gives 404. The test recipients were deleted afterwards.',
     expected: 'Only accept bank codes from the supported bank list (ideally with an account-name check), and offer an update endpoint as announced.',
+    status: 'Retested 7 December: unchanged — bank code “999” / “Not A Bank” saved (201) on a test customer; deleted afterwards.',
   });
 
   // 'NIN verification refuses the NIN owner’s own account' (High, 23 Nov) — fixed 24 November, see API_UPDATES.
@@ -1756,7 +1780,7 @@ function readApi() {
   findings.push({
     area: 'API', owner: 'Engineering (backend) and Security', severity: 'Critical',
     title: 'Any customer can read every customer’s loan applications',
-    status: 'Retested 30 November: still open (the automatic check still gets the all-loans list with a customer sign-in). Retested 25 November (midday), after the team’s changes: still open. The all-loans list (now 175 loans) still answers a customer sign-in, and the Tier 1 test customer can still open the Tier 3 test customer’s loan #230 and another customer’s #217 by number.',
+    status: 'Retested 7 December: still open — a test customer’s sign-in gets the staff loan list (223 loans, 46 of the first 50 belong to other customers) and opens another customer’s loan by number. Earlier: Retested 30 November: still open (the automatic check still gets the all-loans list with a customer sign-in). Retested 25 November (midday), after the team’s changes: still open. The all-loans list (now 175 loans) still answers a customer sign-in, and the Tier 1 test customer can still open the Tier 3 test customer’s loan #230 and another customer’s #217 by number.',
     impact: 'Every borrower’s name, loan amounts, status and credit score are open to any signed-in customer — a data-protection breach if it reached production.',
     saw: '25 November: signed in as the Tier 1 or the Tier 3 test customer, GET /api/v3/loan-applications (“Get all loans”) returns all 163 loan applications of 16 customers — each with the customer’s full name, amount, status, credit score and dates — not only the caller’s own. GET /api/v3/loan-applications/{id} also returns another customer’s loan by its number: the Tier 1 test customer, whose only loan is #58, read loan #221. The app has its own endpoints for this (GET /api/v3/loan-applications/my, /my-active, /my-recent), which correctly return only the caller’s loans. The automatic checks had treated the all-loans list as a customer endpoint; from 25 November they treat it as staff-only.',
     expected: 'The all-loans list should be staff-only (403 for a customer), and a customer asking for a loan that isn’t theirs should get 403 or 404.',
@@ -1764,7 +1788,7 @@ function readApi() {
   findings.push({
     area: 'API', owner: 'Engineering (backend, loans)', severity: 'High',
     title: 'Loan applications ignore the product’s amount and tenor limits, and loans outside every approval range are approved automatically',
-    status: 'Retested 30 November (#262–#275, all closed): unchanged — Nano accepted ₦1,000, ₦60,000 and 10 days and paid them out; Personal accepted 5 months, ₦31,000,000 and ₦50,000 (the last two APPROVED with no workflow); Payday accepted ₦5,000 and 7 days. Retired products are now refused (the retired loans were removed from the KYC tiers). Retested 25 November (midday): unchanged for Personal and Payday — ₦31,000,000, ₦50,000 and 5 months on Personal, ₦5,000 and 7 days on Payday, and the retired payday-loan-v2 were all accepted again (#234–#239, closed straight after), and the out-of-range amounts were again APPROVED with no workflow. Nano could not be retested: every Nano application now times out (see “Nano loan applications time out”).',
+    status: 'Retested 7 December: unchanged — Personal ₦50,000 (minimum ₦100,000) and Payday ₦5,000 (minimum ₦10,000) were accepted and APPROVED at once with no approval workflow (#283, #284, declined straight after). Also found: a loan applied for without an interest rate is saved with none, and approving it gives a ₦0-interest offer (the app always sends the rate, so customers are not affected). Earlier: Retested 30 November (#262–#275, all closed): unchanged — Nano accepted ₦1,000, ₦60,000 and 10 days and paid them out; Personal accepted 5 months, ₦31,000,000 and ₦50,000 (the last two APPROVED with no workflow); Payday accepted ₦5,000 and 7 days. Retired products are now refused (the retired loans were removed from the KYC tiers). Retested 25 November (midday): unchanged for Personal and Payday — ₦31,000,000, ₦50,000 and 5 months on Personal, ₦5,000 and 7 days on Payday, and the retired payday-loan-v2 were all accepted again (#234–#239, closed straight after), and the out-of-range amounts were again APPROVED with no workflow. Nano could not be retested: every Nano application now times out (see “Nano loan applications time out”).',
     impact: 'Customers can borrow more or less than a product allows, for lengths it doesn’t offer, or on retired products — and some of these loans are approved, or paid out, with no staff review.',
     saw: '25 November (ticket 539), applications sent as the Tier 3 test customer, each closed straight after (loans #222–#230). Adebanjo Nano (₦5,000–₦50,000; 3, 7, 14 or 30 days) accepted ₦1,000 and ₦60,000 for 7 days and ₦5,000 for 10 days; all three were approved and paid out at once (₦785, ₦47,100 and ₦3,925 after fees). Adebanjo Personal (₦100,000–₦30,000,000; 3, 6, 9, 12, 18 or 24 months) accepted ₦31,000,000 for 12 months and ₦50,000 for 3 months, both APPROVED with no approval workflow (the Personal workflow covers ₦100,000–₦30,000,000), and ₦200,000 for 5 months (sent to the workflow). Adebanjo Payday (₦10,000–₦500,000; 30 days) accepted ₦5,000, APPROVED with no workflow (its workflow covers ₦50,000–₦5,000,000), and 7 days (sent to the workflow). The retired payday-loan-v2 product still accepted an application and approved it. Every one of these loans got credit score 569, and the Nano loans were paid out although the account is classed “poor-performing repeat”.',
     expected: 'Refuse amounts and tenors outside the product’s settings and applications for retired products. Never approve a loan without an approval step: anything outside every workflow’s range should go to staff review.',
@@ -1772,7 +1796,7 @@ function readApi() {
   findings.push({
     area: 'API', owner: 'Engineering (backend, loans)', severity: 'Medium',
     title: 'Personal loans don’t check the minimum time in employment',
-    status: 'Not retested 30 November: the Tier 1 test customer now has employment details on file (and is Tier 3), so it no longer shows this; a customer with no employment details is needed. Retested 25 November (midday): unchanged — the Tier 1 test customer, with no employment details, was accepted again (#240, declined straight after).',
+    status: 'Not retested 7 December: no test customer without employment details is available. Earlier: Not retested 30 November: the Tier 1 test customer now has employment details on file (and is Tier 3), so it no longer shows this; a customer with no employment details is needed. Retested 25 November (midday): unchanged — the Tier 1 test customer, with no employment details, was accepted again (#240, declined straight after).',
     impact: 'Customers with no job, or a job shorter than the product requires, can apply and reach the approvers as if they qualified.',
     saw: '25 November: Adebanjo Personal requires at least 6 months in employment. The Tier 1 test customer, who has no employment details at all, applied for ₦200,000 over 3 months and was accepted (loan #231, sent to the approval workflow; declined straight after). By contrast the Public Sector pre-eligibility gate refused the same customer (“You are not eligible to take this loan”) and Payday told them to upgrade their account.',
     expected: 'Refuse, or hold for review, applicants whose employment start date is missing or shorter than the product’s minimum.',
@@ -1780,7 +1804,7 @@ function readApi() {
   findings.push({
     area: 'API', owner: 'Engineering (backend, loans)', severity: 'Low',
     title: 'Applying for a loan without a loan length crashes the server',
-    status: 'Retested 30 November: unchanged (500). Retested 25 November (midday): unchanged (500).',
+    status: 'Retested 7 December: unchanged (500). Earlier: Retested 30 November: unchanged (500). Retested 25 November (midday): unchanged (500).',
     impact: 'An app or integration that leaves out the length gets a crash page instead of a message it can show.',
     saw: '25 November: POST /api/v3/loan-applications for Adebanjo Nano with an amount but no duration answered 500 with the web server’s own error page.',
     expected: 'Answer 400 with a clear message, such as “Choose a loan length”.',
@@ -1792,6 +1816,7 @@ function readApi() {
     impact: 'Staff can’t page through all loans in the portal, and the repayment collections list fails for everyone, because of three loans whose customer no longer exists.',
     saw: '25 November (midday): loans #219, #220 and #221 now answer 404 “User Not Found” (GET /api/v3/loan-applications/{id}) — their customer appears to have been removed that morning. GET /api/v3/loan-applications answers 500 for any page that includes them (page 2 at 10 per page, or any page size of 50 or more), and GET /api/v3/loan-repayments/collections now answers 500 too (it answered 200 that morning).',
     expected: 'Don’t delete a customer who has loans (close or archive the account instead), or keep their loans readable; one bad record should never stop a whole list from loading.',
+    status: 'Retested 7 December: the staff loan list is fixed — every page answers at 10 and 50 per page, although four loans of deleted customers still answer 404 “User Not Found”. The repayment collections list still fails (500).',
   });
 
   findings.push({
@@ -1806,7 +1831,7 @@ function readApi() {
   findings.push({
     area: 'API', owner: 'Engineering (backend, loan decisioning)', severity: 'High',
     title: 'Every loan gets the same credit score, 569',
-    status: 'Fix expected: the team believes these loans predate the Mono account linking and credit-scoring integration, and that a loan applied for once it is in use will get its own score (24 November). It stays open until a retest shows that. Note: loan #219, applied for on 24 November, also has 569, and no customer has yet given BVN consent for a credit check, so the retest needs a loan whose customer has linked a bank account through Mono and agreed to the credit check. Retest 25 November (midday): loans #232 and #233, taken that morning by two new customers, also have 569; their bank-statement assessments show “SKIPPED_NO_BVN” yet passed: true.',
+    status: 'Retested 7 December: unchanged — the 25 newest loans (#258–#284), including three applied for that day, all have 569. Earlier: Fix expected: the team believes these loans predate the Mono account linking and credit-scoring integration, and that a loan applied for once it is in use will get its own score (24 November). It stays open until a retest shows that. Note: loan #219, applied for on 24 November, also has 569, and no customer has yet given BVN consent for a credit check, so the retest needs a loan whose customer has linked a bank account through Mono and agreed to the credit check. Retest 25 November (midday): loans #232 and #233, taken that morning by two new customers, also have 569; their bank-statement assessments show “SKIPPED_NO_BVN” yet passed: true.',
     impact: 'Automated underwriting can’t tell a good borrower from a bad one if the score never changes; it looks like a fixed placeholder.',
     saw: '24 November: GET /api/v3/loan-applications (staff) — all of the latest 40 loans, from 15 different customers, products and dates (11 to 24 November), have creditScore 569. No credit bureau report has been pulled for any of them (see the next problem), so the score can’t come from the bureaus.',
     expected: 'Work out the score per customer and application from the bureau and bank-statement data, as the decisioning ticket (423) describes, or leave it empty until it can be worked out.',
@@ -1817,6 +1842,7 @@ function readApi() {
     impact: 'Loans can be approved even though the Mono check failed, so the automated decision doesn’t protect Rosabon from risky lending.',
     saw: '24 November, GET /api/v3/mono/admin/loan-applications/{id}/bank-assessment: loans #205 and #206 show creditworthinessStatus “FAILED” (“Mono: BVN does not match sandbox BVN”) but passed: true; loans #207, #217 and #219 show “SKIPPED_NO_BVN” and passed: true. canAfford is empty on every assessment. Bureau reports: GET /api/v3/loan-applications/{id}/credit-reports says for every loan “The customer hasn’t re-entered their BVN and agreed to a credit check yet”, so no bureau check has run on any loan. On dev every bank assessment uses the same Mono test account and name, which is expected for the Mono sandbox.',
     expected: 'Fail or hold for review a loan whose creditworthiness check failed or was skipped, fill canAfford, and require the bureau check (or a staff decision) before approval.',
+    status: 'Retested 7 December: unchanged — the latest loans (#201, #217, #277, #279) show SKIPPED_NO_BVN with passed: true and no affordability result.',
   });
   findings.push({
     area: 'API', owner: 'Engineering (backend)', severity: 'Medium',
@@ -1824,6 +1850,7 @@ function readApi() {
     impact: 'Approvers looking at these applications get a crash page instead of the bureau reports or a clear message.',
     saw: '24 November: GET /api/v3/loan-applications/{id}/credit-reports answers 500 with the web server’s own error page for loan #218 (a declined Personal loan) and #221 (an active Nano loan applied for that afternoon), and 200 for the ten other most recent loans. The automatic check passed in the morning (it used #219) and failed in the afternoon (it used #221). Retest 25 November (midday): also 500 for #232 and #233, the two newest loans.',
     expected: 'Return the reports, or a 4xx with a clear message when there are none for the loan.',
+    status: 'Retested 7 December (afternoon): not fixed — of the 12 newest loans, #276, #277, #278 and #280 answer 500, the other 8 answer 200. The morning’s automated run tried other loans and passed.',
   });
   findings.push({
     area: 'API', owner: 'Engineering (backend, wallet)', severity: 'Low',
@@ -1831,6 +1858,7 @@ function readApi() {
     impact: 'Anything that adds up credits and debits from the API (reports, exports, reconciliation) will get wrong totals.',
     saw: '24 November, GET /api/v3/wallet-histories (customer): a ₦1,000 incoming bank transfer is returned as transactionType “CREDIT” with credit: null and debit: 1000; every entry, credit or debit, has its amount in “debit”. The app shows the direction correctly because it reads transactionType. The incoming transfer also has wemaInflow: false and no sender name (“Simulated inflow”), and on the receiving side of a wallet-to-wallet transfer the description names the receiver (“Transfer to Rosabon/<receiver>”) instead of the sender.',
     expected: 'Put the amount in “credit” for credits, mark Wema inflows, and describe a received transfer with the sender’s name.',
+    status: 'Retested 7 December: unchanged — a CREDIT (simulated inflow) has credit: null and its amount in debit.',
   });
 
   // ---- Documentation gaps (not failures)

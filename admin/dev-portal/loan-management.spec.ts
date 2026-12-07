@@ -15,19 +15,27 @@ test.describe('Dev portal › Loan Management', () => {
   // 30 Nov redesign: the Refresh button is gone; search narrows the list.
   test('applications: search narrows the list @smoke', async ({ page }) => {
     await open(page, ROUTES.loanApplications);
-    await page.getByRole('textbox', { name: 'Search', exact: true }).fill('IBRAHIM');
+    // Search for whoever is on the first row (customer names stay out of this public repo).
+    const firstCustomer = page.getByRole('row').nth(1).getByRole('link').first();
+    await expect(firstCustomer).toBeVisible();
+    const word = (await firstCustomer.innerText()).trim().split(/\s+/).filter((w) => w.length > 2 && !/^#|\d/.test(w)).pop() ?? '';
+    await page.getByRole('textbox', { name: 'Search', exact: true }).fill(word);
     await page.keyboard.press('Enter');
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
     await expect(page.getByRole('heading', { name: 'Loan applications' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /IBRAHIM/ }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: new RegExp(word, 'i') }).first()).toBeVisible();
   });
 
   test('Book loan on behalf: product list, quote fields, cancel without booking @smoke', async ({ page }) => {
     await open(page, ROUTES.loanApplications);
     await btn(page, 'Book loan').click(); // renamed from "Book loan on behalf" (30 Nov)
     await expect(page.getByRole('heading', { name: 'Book a loan on behalf' })).toBeVisible();
-    await page.getByRole('textbox', { name: 'Customer', exact: true }).fill('ibrahim');
-    await page.getByRole('button').filter({ hasText: /IBRAHIM PETER/ }).first().click();
+    // The Tier 3 persona, from .env (customer details stay out of this public repo).
+    const email = process.env.CUSTOMER_T3_EMAIL ?? '';
+    const name = process.env.CUSTOMER_T3_NAME ?? '';
+    test.skip(!email || !name, 'CUSTOMER_T3_EMAIL / CUSTOMER_T3_NAME not set in .env');
+    await page.getByRole('textbox', { name: 'Customer', exact: true }).fill(email.split('@')[0]);
+    await page.getByRole('button').filter({ hasText: new RegExp(name, 'i') }).first().click();
     const product = page.getByRole('combobox', { name: 'Loan product' });
     expect(await product.locator('option').count()).toBeGreaterThan(1);
     await product.selectOption({ index: 1 });
