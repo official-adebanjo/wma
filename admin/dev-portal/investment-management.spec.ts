@@ -40,9 +40,20 @@ test.describe('Dev portal › Investment Management', () => {
 
   test('search by customer name narrows the list @smoke', async ({ page }) => {
     await open(page, ROUTES.investments);
-    await page.getByRole('textbox', { name: 'Search', exact: true }).fill('USMAN');
+    // Search for whoever is on the first row: a fixed name breaks when that customer's plans leave the list (7 Dec).
+    const firstCustomer = page.getByRole('row').nth(1).getByRole('link').first();
+    await expect(firstCustomer).toBeVisible();
+    const name = (await firstCustomer.innerText()).trim();
+    const word = name.split(/\s+/).filter((w) => w.length > 2).pop() ?? name;
+    const rowsBefore = await page.getByRole('row').count();
+    await page.getByRole('textbox', { name: 'Search', exact: true }).fill(word);
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('link', { name: /USMAN AHMADU/ }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: new RegExp(word, 'i') }).first()).toBeVisible();
+    // Every remaining row is for a customer matching the search.
+    await expect.poll(async () => {
+      const names = await page.getByRole('row').locator('a').allInnerTexts();
+      return names.filter((n) => /[A-Za-z]/.test(n) && !/#|INV/.test(n)).every((n) => new RegExp(word, 'i').test(n)) && (await page.getByRole('row').count()) <= rowsBefore;
+    }, { timeout: 10_000 }).toBe(true);
   });
 
   test('plan detail: summary sections, audit trail and admin actions are shown @smoke', async ({ page }) => {
@@ -81,8 +92,12 @@ test.describe('Dev portal › Investment Management', () => {
     await open(page, ROUTES.investments);
     await btn(page, 'Create New Investment').click(); // renamed from "Create investment on behalf" (30 Nov)
     await expect(page.getByRole('heading', { name: 'Create investment on behalf' })).toBeVisible();
-    await page.getByRole('textbox', { name: 'Customer', exact: true }).fill('rfs19');
-    await page.getByRole('button').filter({ hasText: /USMAN AHMADU/ }).first().click();
+    // The Tier 3 persona, from .env (customer details stay out of this public repo).
+    const email = process.env.CUSTOMER_T3_EMAIL ?? '';
+    const name = process.env.CUSTOMER_T3_NAME ?? '';
+    test.skip(!email || !name, 'CUSTOMER_T3_EMAIL / CUSTOMER_T3_NAME not set in .env');
+    await page.getByRole('textbox', { name: 'Customer', exact: true }).fill(email.split('@')[0]);
+    await page.getByRole('button').filter({ hasText: new RegExp(name, 'i') }).first().click();
     // 30 Nov redesign: products are "Target Income - RWIN" etc.; no target amount; the deposit minimum is ₦50,000.
     await page.getByRole('radio', { name: /Target Income - RWIN/ }).check();
     await page.getByRole('textbox', { name: /^Plan name/ }).fill('Adebanjo Test');
@@ -102,7 +117,7 @@ test.describe('Dev portal › Investment Management', () => {
     await btn(page, 'Create investment').click();
     await expect(btn(page, 'Create investment')).toBeVisible(); // blocked: no evidence / reason
 
-    await addEvidence(page, 'EMAIL', 'rfs19@yopmail.com');
+    await addEvidence(page, 'EMAIL', email);
     await page.getByRole('textbox', { name: 'Reason for acting on behalf' }).fill('The customer has requested it.');
     await btn(page, 'Create investment').click();
     await expect(page.getByRole('link', { name: 'View investment' }).or(page.getByText(/submitted|pending approval|created/i).first())).toBeVisible();

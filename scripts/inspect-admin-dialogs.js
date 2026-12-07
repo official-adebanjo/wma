@@ -20,14 +20,15 @@ const steps = [
   { name: 'review-queues', go: '#/customer/directory', act: async (p) => p.getByRole('link', { name: 'Review Queues' }).click(), page: true },
   { name: 'inv-create-customer', go: '#/investment-management', act: async (p) => {
     await click('Create investment on behalf')(p);
-    await p.getByRole('textbox', { name: 'Customer' }).fill('rfs19');
+    await p.getByRole('textbox', { name: 'Customer' }).fill((process.env.CUSTOMER_T3_EMAIL || '').split('@')[0]);
     await p.waitForTimeout(2500);
-  } },
+} },
   { name: 'inv-create-form', go: '#/investment-management', act: async (p) => {
     await click('Create investment on behalf')(p);
-    await p.getByRole('textbox', { name: 'Customer' }).fill('rfs19');
+    // Tier 3 persona, from .env (customer details stay out of this public repo).
+    await p.getByRole('textbox', { name: 'Customer' }).fill((process.env.CUSTOMER_T3_EMAIL || '').split('@')[0]);
     await p.waitForTimeout(2500);
-    await p.getByRole('button').filter({ hasText: /USMAN|AHMADU|rfs19/i }).first().click();
+    await p.getByRole('button').filter({ hasText: new RegExp(process.env.CUSTOMER_T3_NAME || 'CUSTOMER_T3_NAME not set', 'i') }).first().click();
     await p.waitForTimeout(1500);
     await p.getByText(/rwin/i).last().click();
     await p.waitForTimeout(1000);
@@ -43,9 +44,10 @@ const steps = [
   { name: 'audit-row', go: '#/reporting/audit', act: async (p) => p.getByRole('main').getByRole('row').nth(1).click() },
   { name: 'loan-book-form', go: '#/loan-management/applications', act: async (p) => {
     await click('Book loan on behalf')(p);
-    await p.getByRole('textbox', { name: 'Customer' }).fill('ibrahim');
+    // Tier 3 persona, from .env (customer details stay out of this public repo).
+    await p.getByRole('textbox', { name: 'Customer' }).fill((process.env.CUSTOMER_T3_EMAIL || '').split('@')[0]);
     await p.waitForTimeout(2500);
-    await p.getByRole('button').filter({ hasText: /IBRAHIM PETER/i }).first().click();
+    await p.getByRole('button').filter({ hasText: new RegExp(process.env.CUSTOMER_T3_NAME || 'CUSTOMER_T3_NAME not set', 'i') }).first().click();
     await p.waitForTimeout(1500);
   } },
   { name: 'loan-repayments-drawer', go: '#/loan-management/repayments', act: async (p) => p.getByRole('button', { name: 'Repayments' }).first().click() },
