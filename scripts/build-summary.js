@@ -523,6 +523,36 @@ const MOBILE_FINDINGS = [
 /** Problems seen during the mobile run that no automated check covers yet (from the app’s own error log). */
 const MOBILE_EXTRA_FINDINGS = [
   {
+    title: 'Send money takes the money when the transfer fails, and the transfer never settles',
+    severity: 'Critical',
+    owner: 'Engineering (wallet back end and mobile app)',
+    area: 'Wallet (tried by hand)',
+    impact: 'The customer is told the transfer failed but the money has already left the wallet, and it neither reaches the recipient nor comes back. A customer who tries again is charged twice.',
+    saw: '9 December, 3 December build (ticket 742): Send → ₦10,000 → a Rosabon wallet at Wema Bank (name lookup correct) → transaction PIN → Confirm & Send. The send call (POST /api/v3/wema/funds-transfer) answered 500 and the app showed only “Request failed”. The wallet was still debited ₦10,000 and a transfer was saved as PENDING (reference RSB1796807241342FF1PQH). Settling it with dev’s transfer simulator (POST /api/v3/simulation/transfers/{reference}/settle) answers 500 for both SUCCESSFUL and FAILED and changes nothing: the recipient was not credited and the sender was not refunded. On 3 December the same kind of transfer settled at once.',
+    expected: 'Only debit the wallet when the transfer is accepted, or tell the customer the real outcome; settle or refund every pending transfer.',
+    status: 'Still seen 11 December: settling both stuck test transfers answers 500 at once (about 0.2 s, so a server fault, not the network); both are still PENDING and the sender has not been refunded. Earlier: Open. Rerun 9 December 11:34 with ₦100 to the same wallet: the same 500 and “Request failed”, ₦100 debited, transfer PENDING (RSB1796812441566RILSV0), and settling it answers 500 again; the 10:07 transfer is still PENDING. The test sender is ₦10,100 short until both are settled or refunded.',
+  },
+  {
+    title: 'A pending transfer is hidden: no Pending entry, no receipt and no notification',
+    severity: 'Medium',
+    owner: 'Engineering (mobile app)',
+    area: 'Wallet (tried by hand)',
+    impact: 'A customer whose transfer is still processing can’t see that it is pending, can’t open its details, and isn’t told anything.',
+    saw: '9 December, 3 December build (ticket 742), after the ₦10,000 send above: Home kept the old balance until pulled down to refresh, then listed “Transfer Out −₦10,000” with no pending label, timed 09:07 for a 10:07 transfer; Activity → Pending said “No transactions in this category”; Activity rows can’t be opened, so there is no receipt; no in-app notification arrived; the recipient was not offered as a saved beneficiary.',
+    expected: 'Show the transfer under Pending with its status, let the customer open a receipt, refresh the balance at once, and notify the customer of the debit and the outcome.',
+    status: 'Open. Rerun 9 December 11:35: Activity → Pending still says “No transactions in this category” with two transfers pending.',
+  },
+  {
+    title: 'Forgot passcode resets with an SMS code only, with no liveness check',
+    severity: 'Medium',
+    owner: 'Product and Engineering (mobile app and back end)',
+    area: 'Profile (tried by hand)',
+    impact: 'If ticket 236 means the reset should need a liveness check, anyone who gets the SMS code (for example after a SIM swap) can reset the passcode without proving who they are.',
+    saw: '9 December, 3 December build (ticket 236): Settings → Security → Reset passcode goes to “Liveliness Check” → Continue → the Smile ID selfie screen (POST /api/v3/users/liveliness-check/start supports PIN and passcode changes, signed in or out); the selfie itself was not taken because it needs a person at the webcam. Settings → Security → Forgot passcode only offers “Send OTP” to the registered phone, and the back end’s reset (POST /api/v3/users/reset-passcode) takes only email or phone, the code and the new passcode — no liveness reference. The code was not sent: the test account’s phone number is not one the tester controls.',
+    expected: 'To be confirmed by the team: if “Forgot passcode” should also need the liveness check, add it in the app and the back end; otherwise confirm that the SMS reset is intended. Still to test: a liveness pass sets the new passcode; a fail refuses it; the signed-out reset.',
+    status: 'Question for the team (9 December). The liveness pass and fail need a follow-up run with a person at the webcam.',
+  },
+  {
     title: 'A new RWIN investment is shown as active and earning although nothing was paid in',
     severity: 'High',
     owner: 'Engineering (mobile app and investments)',
@@ -539,7 +569,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: '24 November, Send → Wema Bank, ₦100 from the Tier 2 to the Tier 3 test account (ticket 742): the name lookup found the right account and the transfer arrived (status SUCCESSFUL in about 7 seconds). The “Confirm Transfer” screen showed a ₦10.00 transaction fee and “Total Debit ₦110.00”; the “Transfer Successful” receipt then also listed “Stamp Duty ₦50”, which the confirm screen had not shown. The wallet was debited ₦100 only (no fee or duty entries in the wallet history). Stamp duty of ₦50 normally applies only to transfers of ₦10,000 or more.',
     expected: 'Show the same, correct charges on both screens (no stamp duty under ₦10,000), and debit exactly the total the customer confirmed, with each charge as its own wallet-history line.',
     area: 'Wallet (tried by hand)',
-    status: 'Looks fixed 3 December (code 98 build): ₦200,000 sent from the Tier 2 to the Tier 1 test account showed no fee or stamp duty on either screen, and exactly ₦200,000 left the wallet. Both customers were notified (the sender’s name in the receiver’s notice has a double space). To close once the team confirms that no fee is meant to apply to wallet-to-wallet transfers.',
+    status: 'Can’t be confirmed 9 December (ticket 742 retest, 3 December build): the Confirm Transfer screen for ₦10,000 and ₦100,000 to a Rosabon wallet shows only Amount and Total Debit (equal), with no fee or stamp-duty line; the app no longer shows a receipt (Activity rows don’t open, and the ₦10,000 send failed — see “Send money takes the money when the transfer fails”), and the API has no fee or stamp-duty field, so confirmation, receipt and history can’t be compared. A transfer to another bank was not tried. Earlier: Looks fixed 3 December (code 98 build): ₦200,000 sent from the Tier 2 to the Tier 1 test account showed no fee or stamp duty on either screen, and exactly ₦200,000 left the wallet. Both customers were notified (the sender’s name in the receiver’s notice has a double space). To close once the team confirms that no fee is meant to apply to wallet-to-wallet transfers.',
   },
   {
     title: 'Going back after booking returns to a live “Create Goal” button',
@@ -572,6 +602,7 @@ const MOBILE_EXTRA_FINDINGS = [
   },
   {
     title: 'Matured RTN and RWIN plans keep the customer’s principal instead of paying it out',
+    status: 'Still seen 11 December: four more 3-day plans matured on 10 December with auto-rollover off — RTN #148 (₦1,000,000) and RWIN #149 on one test account, RWIN #144 and #145 (₦50,000 each) on another. All four are MATURED with their full balance kept, nothing went back to the wallet, and net worth shows plans as ₦0, so ₦1,150,000 has dropped out of the two customers’ totals.',
     severity: 'High',
     owner: 'Engineering (investments)',
     impact: 'At the end of the term the customer gets only the interest; the principal stays in a plan that no longer earns, and it disappears from the customer’s net worth, so they may think the money is lost.',
@@ -590,6 +621,7 @@ const MOBILE_EXTRA_FINDINGS = [
   },
   {
     title: 'Rolling over a matured RTN shows three different rates and an interest that was already paid',
+    status: 'Rolled-over plan #148 matured 10 December and paid ₦1,479.45 after ₦164.38 tax — exactly 20%, the rate the server booked at rollover — so the customer got the lower of the rates shown.',
     severity: 'Medium',
     owner: 'Engineering (mobile app and investments)',
     impact: 'The customer cannot tell what the new placement will earn; the “principal + interest” choice does nothing.',
@@ -599,6 +631,7 @@ const MOBILE_EXTRA_FINDINGS = [
   },
   {
     title: 'After maturity the app shows ₦0 interest everywhere',
+    status: 'Still seen 11 December: the RTN plan that matured 10 December after paying ₦1,479.45 shows “TOTAL EARNED ₦0” and “Accrued Interest ₦0” on the product page. Grow lists only active plans, yet its “Total working capital” (₦1,547,948.72) still counts the ₦1,150,000 held in three matured plans, while the server’s net worth counts them as ₦0.',
     severity: 'Medium',
     owner: 'Engineering (mobile app)',
     impact: 'Customers who were paid interest are told they earned nothing, and payouts look like money taken away.',
@@ -608,6 +641,7 @@ const MOBILE_EXTRA_FINDINGS = [
   },
   {
     title: 'Interest payout records show no tax withheld',
+    status: 'Still seen 11 December on all four plans that matured 10 December: the plan records the tax (RTN #148 ₦164.38, each RWIN ₦5.75) but its payout record says tax ₦0 and gross = net (RTN gross ₦1,479.45 instead of ₦1,643.84; RWIN ₦51.78 instead of ₦57.53).',
     severity: 'Medium',
     owner: 'Engineering (investments)',
     impact: 'Statements, tax certificates and reports built from the payout records will understate the withholding tax and overstate gross interest.',
@@ -680,7 +714,7 @@ const MOBILE_EXTRA_FINDINGS = [
     saw: '23 November: the Tier 2 account had three plans activated (₦1.05M taken from its wallet) and holds a plan on a product that was retired the same day; its inbox is empty, in the app and in the back end (GET /api/v3/notifications/inbox). The Tier 3 account had two plans activated and holds retired-product plans; its inbox only has older loan messages. The retire dialog says “Every holder is notified in the app, by push and by email”. 24 November: a ₦1,000 bank transfer into the Tier 2 account’s Wema account number (test transfer) credited the wallet at once but sent no notification. Wallet-to-wallet transfers do notify both sides, with well-formatted text (“₦100.00 has been sent to …”, “You received ₦100.00 from …”).',
     expected: 'Send and store the notifications the specifications list (plan created, contribution, top-up, maturity, retirement), in the app and by push or email.',
     area: 'Notifications (checked by hand)',
-    status: 'Still seen 7 December: three plans paid interest (6 December), matured, closed (REAP) and were rolled over (RTN, 7 December) on a test account — no notification for any of it, in the app inbox or the back end; the newest message is from 20 November.',
+    status: 'Still seen 11 December: four plans paid interest and matured on 10 December on two test accounts with no notification at all; both inboxes’ newest messages are from November. Earlier: Still seen 7 December: three plans paid interest (6 December), matured, closed (REAP) and were rolled over (RTN, 7 December) on a test account — no notification for any of it, in the app inbox or the back end; the newest message is from 20 November.',
   },
   {
     title: 'Notifications show raw amounts and dates',
@@ -845,9 +879,11 @@ const MOBILE_EXTRA_FINDINGS = [
 
 /** Activities done by hand in the app on 2 November (30 October build), with the outcome. */
 const MOBILE_JOURNEYS = {
-  when: '2 November – 7 December, 30 October to 3 December builds',
+  when: '2 November – 9 December, 30 October to 3 December builds',
   intro: 'A tester used the app like a customer with the Tier 1 and Tier 3 test accounts (Tier 2 is on hold). Real records were created on the test system; test data was removed where possible. The main journeys are now automated checks (Investing, Borrowing, Profile and Account in the table above), so they re-run on every new build.',
   items: [
+    ['9 Dec (3 December build): send ₦10,000 to another Rosabon wallet (ticket 742)', 'bad', 'Name lookup correct; Confirm Transfer showed Amount = Total Debit with no fee or stamp duty. Confirm & Send answered 500 (“Request failed”), yet the wallet was debited and the transfer stuck as pending; settling it fails; no Pending entry, receipt or notification (see “Problems found”). ₦5,000 and ₦100,000 confirmation screens: also no fee or stamp duty (not sent).'],
+    ['9 Dec (3 December build): reset passcode with a liveness check (ticket 236)', 'bad', 'Reset passcode → Liveliness Check → Smile ID selfie screen reached; the selfie was not taken (needs a person at the webcam). Forgot passcode uses only an SMS code, with no liveness step (see “Problems found”).'],
     ['7 Dec (3 December build): Personal loan ₦100,000 over 3 months — quote, breakdown and offer', 'ok', 'A “new” Tier 3 customer: quote 8.5% a month, ₦1,000 fee, ₦126,500 total; See Breakdown opened after about a minute (3 × ~₦41,833 = ₦125,500); documents marked “Verified” at upload. The BVN credit-check step was not completed (the test BVN is not on file), so the application was sent as the app sends it and approved in admin. Offer: Interest Fee (8.5%) ₦25,500.00, Repayment ₦125,500.00 — the ₦865,000 problem is fixed. “Decline Offer” only opened its sheet after leaving the screen (see “Problems found”); the offer was declined.'],
     ['7 Dec (3 December build): Payday loans past their due date', 'bad', 'Marked “DEFAULT” (one five days before it was due), never “OVERDUE”, and not shown anywhere in the app; the customer can start a new Payday application (see “Problems found”). An overdue Nano loan is shown correctly (“Payment Overdue — 8 days past due”).'],
     ['7 Dec (3 December build): Public Sector amounts', 'bad', '₦11,000,000 (above every corridor) goes straight to documents; no employer or payroll step.'],
@@ -886,6 +922,8 @@ const MOBILE_JOURNEYS = {
 const MOBILE_CHANGES = {
   since: '3 November',
   items: [
+    ['11 December: full re-run after a PC restart, and the 10 December maturities', 'No new build since 3 December. The emulator was restarted with Google DNS and checked first (no “No internet connection” anywhere). Results are the same as on 7 December: 080… sign-in is slow (45 s), +234… is refused, card funding does nothing, the Personal quote has no rate for this customer type, RWIN offers the 3-day QA tenor that is not in its rate table, long plan names, and Tier 3 identity steps. Ticket 742 re-run on 9 December with ₦100: same failure as with ₦10,000. Four 3-day plans matured on 10 December with exactly the interest shown (RTN ₦1,479.45, RWIN ₦51.78 each), but their principal was not paid out, no notification was sent and the app shows ₦0 earned (see “Problems found”).'],
+    ['9 December: tickets 742 and 236 tested by hand', 'No new build since 3 December. Ticket 742 (Send Funds): a ₦10,000 send to another Rosabon wallet failed with a server error but still took the money, and the transfer can’t be settled or refunded (Critical); the pending transfer is not shown as pending, has no receipt and sends no notification; no fee or stamp duty is shown anywhere, so their consistency can’t be checked. Ticket 236 (passcode reset via liveness): Reset passcode reaches the Smile ID selfie (not taken: needs a person at the webcam); Forgot passcode is SMS-only (question for the team). See “Problems found”.'],
     ['7 December (afternoon): old problems retested by hand', 'Every problem found by hand was retried where dev allows it, with the same product and process on dedicated test accounts (test loans declined afterwards). Fixed: the loan offer’s ₦865,000 repayment (now ₦125,500 for ₦100,000 over 3 months), adding an address when none is on file, Log out, and Home counting unpaid plans. Changed but still wrong: a late Payday loan now goes to “DEFAULT” (once before its due date) instead of staying “ACTIVE”, and then disappears from the app. Explained: the Personal quote’s “Interest Rate —” happens for customers in the “poor-performing repeat” category, who now get no loan rate from the admin set-up; a “new” customer gets the right quote, and its breakdown opens after about a minute. Still open: investments can’t be paid for in the app, unpaid plans called active, documents “Verified” at upload, Public Sector limits and steps, the hidden 7.5% VAT, times an hour behind. New: “Decline Offer” only opens after leaving the screen, and the state list misspells Bayelsa. Not retested: sign-up and selfie (needs a phone number the tester controls), wrong amounts after sign-in and the waived-penalty note (no such loan on dev now).'],
     ['7 December: full re-run (3 December build) and the 3-day plans checked at maturity', 'No new build since 3 December. Results: 27 passed, 6 problems, the same problems as on 3 December (+234… sign-in, slow 080… sign-in, long plan names, Tier 3 identity steps, Personal loan quote without a rate, card funding). The first attempt was discarded: the emulator had no working DNS on this network, so every sign-in showed “No internet connection”; it was restarted with Google DNS and software graphics and run again. Maturity of the 3-day plans booked on 3 December (dedicated test account, auto-rollover off): interest was paid to the wallet at 00:00 on 6 December — RTN ₦1,849.32 (at 25%, not the 20% shown), RWIN ₦103.56 (exactly as projected), REAP ₦103.49 (daily compound interest; the app projected ₦103.46). REAP then returned its ₦99,896.55 and closed as “target missed”; RTN and RWIN kept their ₦1.1M principal. The app shows ₦0 interest on every matured plan, and no notification was sent. On 7 December the RTN was rolled over in the app for another 3 days (principal only): the screen showed 10% and 20%, and the server booked 20% — new placement ₦1,000,000, 7–10 December, expected ₦1,479.45 interest after tax. RWIN’s withdrawal is refused by the 30-day minimum hold. See “Problems found”.'],
     ['3 December: new build (3 December, code 98) tested; long-name check added; 3-day plans left running', 'The 3 December build (45 MB, still version code 98) was installed and every check run: 28 passed and 5 failed, the same as on 30 November (the 080… sign-in failure is only slowness). The team reported that long plan names no longer spill off the screen; a new automated check books an RWIN plan with a 70-character name and checks the booking summary, plan page, top-up screen and product page. Only the plan page is fixed (see “Problems found”). The RWIN product page now hides the rate table once the customer has a plan, so the checks recognise that page by “Your investments” too. Tried by hand: a ₦200,000 wallet-to-wallet transfer (Tier 2 to Tier 1) worked with no fees shown or charged and both sides notified; Top up still does nothing; RTN bookings are saved at 25% after the app showed 20%. With 3-day terms added in admin (see the Admin tab), three plans were booked and paid for on a dedicated test account and left to mature on 6 December: RTN ₦1,000,000 (expected ₦1,479.45 interest after 10% tax at the 20% shown, or ₦1,849.32 at the 25% saved), REAP aiming for ₦100,000 (₦99,896.55 paid in, ₦103.45 interest at 14%) and RWIN ₦100,000 (₦103.56 interest at 14%). The app’s projections matched these to the kobo. The payouts will be checked at maturity.'],
@@ -1589,6 +1627,8 @@ const apiAreaName = (tag) => (tag === 'lead-api-resource' ? 'Leads' : tag.replac
 
 /** What the latest backend update changed, written up after each re-run (shown above the live comparison). */
 const API_UPDATES = [
+  ['11 December: full re-run and every server/network failure confirmed', 'Full run after a PC restart; the API answered normally (country list in 0.2–0.6 s). A first run flagged the staff audit trail with no answer, but three calls by hand answered at once (377 entries) and a second full run passed it, so that was a passing network blip; the second run is shown. Each failure blamed on the server was called three times: transfer settlement, Wema bills, the repayment collections list, credit reports for 6 of the 12 newest loans and a loan with no length all answer 500 every time in under a second — real server faults, not the network. Wema balance now times out after 45 s every time. Fixed: the overdue-loans report now refuses a customer (403) instead of failing with 500. The admin portal’s Loan repayments page now fails its check because of the same collections 500.'],
+  ['9 December: new customer filter and customer reports (tickets 753, 754); transfers', 'New in the API: GET /api/v3/users/filter (search, tier, status, date window, paging) and four customer reports (/api/v3/user-reports/customers, active-customers, inactive-customers-percentage, pending-upgrade-customers). The filter’s paging, status, tier and date filters work, but a customer sign-in can list every customer (Critical), and search finds only email and first name. The reports answer staff and refuse customers, but count 93 customers (91 active) against 73 (72 active) in the filter. Also: POST /api/v3/wema/funds-transfer answers 500 but still debits the wallet, and the transfer simulator’s settle answers 500 for both outcomes (see the Mobile tab). See “Problems found”.'],
   ['7 December (afternoon): problems found by hand retested', 'Every API problem found by hand was tried again on dedicated test accounts (test loans #280–#284 declined straight after; one test beneficiary deleted). Fixed: the staff loan list no longer breaks on loans of deleted customers. Not fixed after all: credit reports — the morning run passed, but 4 of the 12 newest loans (#276–#278, #280) still answer 500. Unchanged: any customer can read every customer’s loans; out-of-range Personal (₦50,000) and Payday (₦5,000) loans are approved at once with no workflow; a missing loan length gives 500; the repayment collections list gives 500; every loan, including today’s, has credit score 569; the bank-statement check passes loans it skipped; a fake bank code is accepted for a beneficiary; wallet history puts credits in “debit”. Also seen: the “my active loan” call answers empty for a customer whose loan is in DEFAULT, so the app shows no loan (see the Mobile tab). Loan approvals answer 500 (but still approve) when the application has no interest rate.'],
   ['7 December: full re-run — credit reports fixed (not confirmed that afternoon)', 'Full run: 145 passed, 19 checks flagged (13 not run); the same as 30 November except one fix: credit reports for a loan (GET /api/v3/loan-applications/{id}/credit-reports) now answer for every loan tried. Wema account balance now fails with “Unable to reach Wema: 522” after 19.7 seconds. The investment endpoints were also used to follow the 3-day lifecycle plans to maturity and rollover (see the Mobile tab).'],
   ['2 December: address verification and Wema balance retested', 'Fixed: customers can no longer read the pending address verifications of other customers — GET /api/v3/users/pending-address-verification now refuses them (403), and staff still get the list. Still open: the “Processed” time and the “Not started” filter (see the Admin tab). Wema account balance (GET /api/v3/wema/{accountNumber}/balance) no longer says “Vendor not found”: it answers 400 with a Cloudflare “Just a moment…” page, and after a few tries Cloudflare’s “error code 1015” (too many requests), so the call is now blocked before it reaches Wema. Wema bill payments still fail with a server error (500).'],
@@ -1717,7 +1757,7 @@ function readApi() {
     title: 'Wema bill payments fail at the provider', severity: 'Medium', owner: 'Integration (Wema, third party)',
     impact: 'Customers can’t see or pay bills in the app until the provider side works.',
     saw: named(thirdParty, (r) => ` → ${r.status === 0 ? 'no answer' : r.status}`) + ' (failing since it was added on 16 November).',
-    status: 'The team confirmed on 24 November that this is a third-party (Wema) integration problem, not a fault in Rosabon’s code. It stays open until a re-run shows the bill list answering.',
+    status: 'Retested 11 December, three tries: 500 every time in under a second. Earlier: The team confirmed on 24 November that this is a third-party (Wema) integration problem, not a fault in Rosabon’s code. It stays open until a re-run shows the bill list answering.',
     expected: 'The bill list should answer successfully once the Wema integration works; meanwhile the app should show a clear “bills unavailable” message rather than an error.',
   });
   add(broken, {
@@ -1766,13 +1806,39 @@ function readApi() {
 
   // 'Any customer can read every customer’s address, email and IP address' (Critical, 24 Nov) — fixed 2 December, see API_UPDATES.
 
+  // New customer filter and reports (tickets 753, 754), tried by hand on 9 December.
+  findings.push({
+    area: 'API', owner: 'Engineering (backend) and Security', severity: 'Critical',
+    title: 'Any customer can list every customer through the new customer filter',
+    impact: 'Every customer’s email, phone number, NIN, address and account number are open to any signed-in customer — a data-protection breach if it reached production.',
+    saw: '9 December (ticket 753): GET /api/v3/users/filter with a test customer’s own sign-in answered 200 with all 73 customers, including the other customers’ email, phone, NIN, address and account number. Without a sign-in it correctly answers 401, and the new customer reports already refuse customers (403).',
+    expected: 'Staff only: answer 403 to a customer sign-in, as the customer reports do.',
+    status: 'Open (found 9 December).',
+  });
+  findings.push({
+    area: 'API', owner: 'Engineering (backend)', severity: 'Medium',
+    title: 'Customer search finds customers only by email and first name',
+    impact: 'Staff can’t find a customer by the details they usually have to hand — phone number, last name, NIN or customer ID.',
+    saw: '9 December (ticket 753), GET /api/v3/users/filter?search=… as staff: email (full, partial, any case) and first name find the customer; last name (unless the same text is in someone’s first name or email), full name, phone number, NIN, customer ID and company name find nothing. Working: paging (pages start at 0), page size, the status and tier filters alone and together (wrong values refused with 400), the date window, and safe handling of no-match and quote/SQL-like text. Minor: a start date after the end date gives an empty list instead of 400; two customers have no creation date; the dates must be ISO (2026-01-01T00:00:00), otherwise “Parse attempt failed”.',
+    expected: 'Search by name (first, last and full), phone, BVN, NIN and customer ID, as the Admin PRD’s customer directory says; refuse a reversed date range.',
+    status: 'Open (found 9 December).',
+  });
+  findings.push({
+    area: 'API', owner: 'Engineering (backend)', severity: 'Medium',
+    title: 'Customer report totals don’t match the customer list',
+    impact: 'The dashboard shows 20 more customers than staff can find, so the figures can’t be reconciled or trusted.',
+    saw: '9 December (ticket 754): /api/v3/user-reports/customers says 93 and /active-customers 91, while the customer filter over all dates returns 73 (72 active). The inactive percentage (2.15%) is (total − active) ÷ total, which counts every status other than ACTIVE as inactive (INACTIVE alone would be 1.08%). The reports ignore startTime/endTime, so they can’t be shown for a period. Working: all four reports answer staff, and refuse customers (403) and callers who are not signed in (401); pending upgrade answers 63.',
+    expected: 'The reports and the customer list should count the same customers, or the difference should be documented; confirm the definition of “inactive” and whether a date range is in scope.',
+    status: 'Open (found 9 December).',
+  });
+
   // Wema account balance, retested 2 December: now stopped by Cloudflare before it reaches Wema.
   findings.push({
     area: 'API', owner: 'Integration (Wema, third party)', severity: 'Medium',
     title: 'Wema account balance is blocked by Cloudflare',
     impact: 'Customers can’t see the balance of their Wema account in the app.',
     saw: '2 December: GET /api/v3/wema/{accountNumber}/balance for a test customer answered 400 with a Cloudflare “Just a moment…” check page instead of a balance; after a few calls Cloudflare answered “error code 1015” (rate limited). Until 24 November it answered 400 “Vendor not found”.',
-    status: 'Open. Owned by the Wema integration: the block happens between Rosabon’s back end and the provider. It stays open until a re-run shows the balance. 7 December: now “Unable to reach Wema: 522” (Cloudflare could not reach Wema’s server) after 19.7 seconds.',
+    status: '11 December: now gives no answer at all — three calls each timed out after 45 seconds, while other endpoints answered in under a second. Earlier: Open. Owned by the Wema integration: the block happens between Rosabon’s back end and the provider. It stays open until a re-run shows the balance. 7 December: now “Unable to reach Wema: 522” (Cloudflare could not reach Wema’s server) after 19.7 seconds.',
     expected: 'The balance call should return the account balance; if the provider is unavailable, a clear error the app can show.',
   });
 
@@ -1804,7 +1870,7 @@ function readApi() {
   findings.push({
     area: 'API', owner: 'Engineering (backend, loans)', severity: 'Low',
     title: 'Applying for a loan without a loan length crashes the server',
-    status: 'Retested 7 December: unchanged (500). Earlier: Retested 30 November: unchanged (500). Retested 25 November (midday): unchanged (500).',
+    status: 'Retested 11 December: a Personal application with no loan length still answers 500 (no loan is created). Earlier: Retested 7 December: unchanged (500). Earlier: Retested 30 November: unchanged (500). Retested 25 November (midday): unchanged (500).',
     impact: 'An app or integration that leaves out the length gets a crash page instead of a message it can show.',
     saw: '25 November: POST /api/v3/loan-applications for Adebanjo Nano with an amount but no duration answered 500 with the web server’s own error page.',
     expected: 'Answer 400 with a clear message, such as “Choose a loan length”.',
@@ -1850,7 +1916,7 @@ function readApi() {
     impact: 'Approvers looking at these applications get a crash page instead of the bureau reports or a clear message.',
     saw: '24 November: GET /api/v3/loan-applications/{id}/credit-reports answers 500 with the web server’s own error page for loan #218 (a declined Personal loan) and #221 (an active Nano loan applied for that afternoon), and 200 for the ten other most recent loans. The automatic check passed in the morning (it used #219) and failed in the afternoon (it used #221). Retest 25 November (midday): also 500 for #232 and #233, the two newest loans.',
     expected: 'Return the reports, or a 4xx with a clear message when there are none for the loan.',
-    status: 'Retested 7 December (afternoon): not fixed — of the 12 newest loans, #276, #277, #278 and #280 answer 500, the other 8 answer 200. The morning’s automated run tried other loans and passed.',
+    status: 'Retested 11 December, three tries each: 6 of the 12 newest loans (#276–#278, #280, #283, #284) answer 500 every time in about 0.6 s — a consistent server fault, not the network. Earlier: Retested 7 December (afternoon): not fixed — of the 12 newest loans, #276, #277, #278 and #280 answer 500, the other 8 answer 200. The morning’s automated run tried other loans and passed.',
   });
   findings.push({
     area: 'API', owner: 'Engineering (backend, wallet)', severity: 'Low',
