@@ -66,6 +66,10 @@
    "description": "How a change to a configuration field reaches positions already booked"
   },
   {
+   "name": "Freshdesk webhook",
+   "description": "Freshdesk Webhook Resource"
+  },
+  {
    "name": "General Approval Workflow Endpoints",
    "description": "These endpoints manages general approval workflows on Rosabon"
   },
@@ -204,6 +208,10 @@
   {
    "name": "User Endpoints",
    "description": "These endpoints manages users on Rosabon"
+  },
+  {
+   "name": "User Report Endpoints",
+   "description": "These endpoints manages user reports on Rosabon"
   },
   {
    "name": "Variant Endpoints",
@@ -3417,6 +3425,58 @@
      },
      "403": {
       "description": "Forbidden"
+     }
+    },
+    "security": [
+     {
+      "Authorization": []
+     }
+    ]
+   }
+  },
+  "/api/v3/webhooks/freshdesk": {
+   "post": {
+    "tags": [
+     "Freshdesk webhook"
+    ],
+    "summary": "Freshdesk ticket updated",
+    "description": "Called by Freshdesk only; authenticated by a shared secret header",
+    "operationId": "receiveUsingPOST",
+    "parameters": [
+     {
+      "name": "X-Rosabon-Webhook-Secret",
+      "in": "header",
+      "description": "X-Rosabon-Webhook-Secret",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "201": {
+      "description": "Created"
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
      }
     },
     "security": [
@@ -14917,7 +14977,7 @@
     ],
     "summary": "Liveness vendor callback",
     "description": "Called by the liveness vendor only; authenticated by the vendor's signature",
-    "operationId": "receiveUsingPOST",
+    "operationId": "receiveUsingPOST_1",
     "parameters": [
      {
       "name": "provider",
@@ -15627,42 +15687,6 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/LoanApplicationResponse"
-        }
-       }
-      }
-     },
-     "401": {
-      "description": "Unauthorized"
-     },
-     "403": {
-      "description": "Forbidden"
-     },
-     "404": {
-      "description": "Not Found"
-     }
-    },
-    "security": [
-     {
-      "Authorization": []
-     }
-    ]
-   }
-  },
-  "/api/v3/loan-applications/overdue": {
-   "get": {
-    "tags": [
-     "Loan Application Endpoints"
-    ],
-    "summary": "Overdue all loans",
-    "description": "This endpoint overdues through all loan applications",
-    "operationId": "setLoanAsOverdueUsingGET",
-    "responses": {
-     "200": {
-      "description": "OK",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "string"
         }
        }
       }
@@ -27328,6 +27352,118 @@
     ]
    }
   },
+  "/api/v3/users/filter": {
+   "get": {
+    "tags": [
+     "User Endpoints"
+    ],
+    "summary": "Filter users",
+    "description": "This endpoint filters users",
+    "operationId": "filterUsersUsingGET",
+    "parameters": [
+     {
+      "name": "search",
+      "in": "query",
+      "description": "search",
+      "required": false,
+      "style": "form",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "tier",
+      "in": "query",
+      "description": "tier",
+      "required": false,
+      "style": "form",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "description": "status",
+      "required": false,
+      "style": "form",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "startTime",
+      "in": "query",
+      "description": "startTime",
+      "required": true,
+      "style": "form",
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      }
+     },
+     {
+      "name": "endTime",
+      "in": "query",
+      "description": "endTime",
+      "required": true,
+      "style": "form",
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "description": "page",
+      "required": true,
+      "style": "form",
+      "schema": {
+       "type": "integer",
+       "format": "int32"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "limit",
+      "required": true,
+      "style": "form",
+      "schema": {
+       "type": "integer",
+       "format": "int32"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PaginatedListDto«CustomerDataboardDto»"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
+     }
+    },
+    "security": [
+     {
+      "Authorization": []
+     }
+    ]
+   }
+  },
   "/api/v3/users/generate-account-number": {
    "get": {
     "tags": [
@@ -28148,7 +28284,7 @@
      "200": {
       "description": "OK",
       "content": {
-       "text/event-stream": {
+       "application/json": {
         "schema": {
          "$ref": "#/components/schemas/CustomPageResponse«ResidentialAddressResponse»"
         }
@@ -30498,6 +30634,150 @@
      },
      "403": {
       "description": "Forbidden"
+     }
+    },
+    "security": [
+     {
+      "Authorization": []
+     }
+    ]
+   }
+  },
+  "/api/v3/user-reports/active-customers": {
+   "get": {
+    "tags": [
+     "User Report Endpoints"
+    ],
+    "summary": "Get total active customers",
+    "description": "This endpoint retrieves total number of active customers",
+    "operationId": "retrieveTotalActiveCustomersUsingGET",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CountStatisticsResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
+     }
+    },
+    "security": [
+     {
+      "Authorization": []
+     }
+    ]
+   }
+  },
+  "/api/v3/user-reports/customers": {
+   "get": {
+    "tags": [
+     "User Report Endpoints"
+    ],
+    "summary": "Get total customers",
+    "description": "This endpoint retrieves total number of customers",
+    "operationId": "retrieveTotalCustomersUsingGET",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CountStatisticsResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
+     }
+    },
+    "security": [
+     {
+      "Authorization": []
+     }
+    ]
+   }
+  },
+  "/api/v3/user-reports/inactive-customers-percentage": {
+   "get": {
+    "tags": [
+     "User Report Endpoints"
+    ],
+    "summary": "Get total inactive customers percentage",
+    "description": "This endpoint retrieves total percentage of inactive customers",
+    "operationId": "retrieveTotalInactiveCustomersPercentageUsingGET",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AmountStatisticsResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
+     }
+    },
+    "security": [
+     {
+      "Authorization": []
+     }
+    ]
+   }
+  },
+  "/api/v3/user-reports/pending-upgrade-customers": {
+   "get": {
+    "tags": [
+     "User Report Endpoints"
+    ],
+    "summary": "Get total pending upgrade customers",
+    "description": "This endpoint retrieves total number of pending upgrade customers",
+    "operationId": "retrieveTotalCustomersPendingTier3UsingGET",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CountStatisticsResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
      }
     },
     "security": [
@@ -36522,6 +36802,173 @@
      "userId": {
       "type": "integer",
       "format": "int64"
+     }
+    }
+   },
+   "CustomerDataboardDto": {
+    "title": "CustomerDataboardDto",
+    "type": "object",
+    "properties": {
+     "accountOfficer": {
+      "$ref": "#/components/schemas/UseraccountDto"
+     },
+     "accountOfficerEmail": {
+      "type": "string"
+     },
+     "accountStatus": {
+      "type": "string",
+      "enum": [
+       "ACTIVE",
+       "DELETED",
+       "INACTIVE",
+       "LOCKED",
+       "ON_HOLD",
+       "SUSPENDED",
+       "UNVERIFIED"
+      ]
+     },
+     "addressObject": {
+      "$ref": "#/components/schemas/AddressDto"
+     },
+     "addressString": {
+      "type": "string"
+     },
+     "businessUnit": {
+      "$ref": "#/components/schemas/BranchDto"
+     },
+     "city": {
+      "type": "string"
+     },
+     "companyDocument": {
+      "$ref": "#/components/schemas/CompanyDocumentDto"
+     },
+     "companyName": {
+      "type": "string"
+     },
+     "countryOfResidence": {
+      "$ref": "#/components/schemas/CountryDto"
+     },
+     "createdAt": {
+      "type": "string"
+     },
+     "creationSource": {
+      "type": "string",
+      "enum": [
+       "BACKEND",
+       "FRONTEND"
+      ]
+     },
+     "creditEmploymentDetail": {
+      "$ref": "#/components/schemas/CreditEmploymentDetailDto"
+     },
+     "customerId": {
+      "type": "string"
+     },
+     "email": {
+      "type": "string"
+     },
+     "employmentDetail": {
+      "$ref": "#/components/schemas/EmploymentDetailDto"
+     },
+     "employmentStatus": {
+      "type": "string"
+     },
+     "firstName": {
+      "type": "string"
+     },
+     "gender": {
+      "$ref": "#/components/schemas/GenderDto"
+     },
+     "genderCredit": {
+      "type": "string",
+      "enum": [
+       "FEMALE",
+       "MALE",
+       "OTHERS"
+      ]
+     },
+     "id": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "individualUser": {
+      "$ref": "#/components/schemas/IndividualUserDto"
+     },
+     "investmentStatus": {
+      "type": "string",
+      "enum": [
+       "ACTIVE",
+       "INACTIVE"
+      ]
+     },
+     "kycTier": {
+      "type": "string"
+     },
+     "kycTierId": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "lastName": {
+      "type": "string"
+     },
+     "myDocument": {
+      "$ref": "#/components/schemas/MyDocumentDto"
+     },
+     "myReferralCode": {
+      "type": "string"
+     },
+     "nationality": {
+      "type": "string"
+     },
+     "ninNumber": {
+      "type": "string"
+     },
+     "nokDetail": {
+      "$ref": "#/components/schemas/NextOfKinDetailDto"
+     },
+     "nuban": {
+      "type": "string"
+     },
+     "occupationDetail": {
+      "$ref": "#/components/schemas/OccupationDetailDto"
+     },
+     "phoneNumber": {
+      "type": "string"
+     },
+     "profilePicture": {
+      "type": "string"
+     },
+     "secondaryPhoneNumber": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string",
+      "enum": [
+       "ANOTHER_USER",
+       "BRANCH",
+       "DIRECT_WALK_IN",
+       "EMAIL_CAMPAIGN",
+       "OTHER",
+       "REFERRAL",
+       "ROSABON_SALES",
+       "SOCIAL_MEDIA"
+      ]
+     },
+     "sourceNotInTheList": {
+      "type": "string"
+     },
+     "sourceOthers": {
+      "$ref": "#/components/schemas/SourceDto"
+     },
+     "state": {
+      "$ref": "#/components/schemas/StateDto"
+     },
+     "type": {
+      "type": "string",
+      "enum": [
+       "CORPORATE",
+       "INDIVIDUAL"
+      ]
      }
     }
    },
@@ -43276,6 +43723,30 @@
      },
      "name": {
       "type": "string"
+     }
+    }
+   },
+   "PaginatedListDto«CustomerDataboardDto»": {
+    "title": "PaginatedListDto«CustomerDataboardDto»",
+    "type": "object",
+    "properties": {
+     "entities": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/CustomerDataboardDto"
+      }
+     },
+     "limit": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "page": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "total": {
+      "type": "integer",
+      "format": "int64"
      }
     }
    },

@@ -66,9 +66,13 @@ const ADMIN_TAGS = [
   'Account Control Endpoints', 'General Approval Workflow Endpoints', 'Investment Management Endpoints',
   'Investment Report Endpoints', 'Loan Report Endpoints', 'Loan Approval Workflow Endpoints',
   'System-Wide Audit Log Endpoints', 'Portal Admin User Endpoints', 'Message Template Endpoints',
+  'User Report Endpoints', // customer totals for the staff dashboard (ticket 754, added 9 Dec)
 ];
-/** Staff lists of every customer's records that sit in customer-facing tags (the app has its own "my" endpoints). */
-const STAFF_PATHS = ['GET /api/v3/loan-applications', 'GET /api/v3/loan-applications/overdue'];
+/**
+ * Staff lists of every customer's records that sit in customer-facing tags (the app has its own "my" endpoints).
+ * /loan-applications/overdue was removed from the API by 11 Dec; /users/filter is the staff customer directory (ticket 753).
+ */
+const STAFF_PATHS = ['GET /api/v3/loan-applications', 'GET /api/v3/users/filter'];
 export const isAdminOnly = (op: Operation) =>
   ADMIN_TAGS.includes(op.tag) || /\/admin(\/|-|$)/.test(op.path) || STAFF_PATHS.includes(`${op.method.toUpperCase()} ${op.path}`);
 

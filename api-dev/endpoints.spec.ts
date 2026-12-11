@@ -191,13 +191,24 @@ function valueFor(p: Param, concretePrefix: string, tokens: Tokens, opPath: stri
   return undefined;
 }
 
+/**
+ * Query values an endpoint needs although its document marks them optional (11 Dec: the rate look-up
+ * answers 400 "Either tenorDays or tenorMonths is required" without one; 90 days is offered by every product).
+ */
+const QUERY_EXTRAS: Record<string, Record<string, string>> = {
+  '/api/v3/investment-products/{slug}/rate': { tenorDays: '90' },
+};
+
 /** Concrete URL for an operation, or the names of the values that could not be found. */
 function buildUrl(op: Operation, tokens: Tokens): { url: string; concrete: string } | { missing: string[] } {
   let concrete = op.path;
   const missing: string[] = [];
   for (const p of op.params.filter((x) => x.in === 'path')) {
     const prefix = concrete.slice(0, concrete.indexOf(`{${p.name}}`)).replace(/\/$/, '');
-    const v = valueFor(p, prefix, tokens, op.path);
+    // "Get my …" endpoints on a record (e.g. a loan's requested documents) must use one of the customer's own
+    // records: the full list's newest record usually belongs to someone else and is rightly refused.
+    const own = p.name === 'id' && /\bmy\b/i.test(op.summary) ? findValue(cached(`${prefix}/my`), 'id') : undefined;
+    const v = own ?? valueFor(p, prefix, tokens, op.path);
     if (v === undefined) missing.push(p.name);
     else concrete = concrete.replace(`{${p.name}}`, encodeURIComponent(v));
   }
@@ -208,6 +219,7 @@ function buildUrl(op: Operation, tokens: Tokens): { url: string; concrete: strin
     if (v === undefined) missing.push(p.name);
     else query.set(p.name, v);
   }
+  for (const [k, v] of Object.entries(QUERY_EXTRAS[op.path] || {})) if (!query.has(k)) query.set(k, v);
   if (missing.length) return { missing };
   return { url: `${base()}${concrete}${query.size ? `?${query}` : ''}`, concrete };
 }
@@ -332,13 +344,16 @@ test.describe('API › read-only endpoints (dev)', () => {
         test.skip(true, 'No token for this area');
         return;
       }
-      // 404 on a path with an ID can simply mean "nothing for this record" (e.g. no address on file).
+      // 404 on a path with an ID can simply mean "nothing for this record"; on the customer's own record
+      // ("… not found for this user", e.g. no address or PEP declaration on file) it means the test
+      // customer hasn't filled it in — the endpoint works (checked 11 Dec with a customer who has an address).
       const notFoundForSample = res.status === 404 && op.params.some((p) => p.in === 'path');
-      checks.call = res.status >= 200 && res.status < 300 ? 'ok' : notFoundForSample ? 'warn' : 'fail';
+      const nothingOnFile = res.status === 404 && /not found for this user/i.test(res.message || '');
+      checks.call = res.status >= 200 && res.status < 300 ? 'ok' : notFoundForSample || nothingOnFile ? 'warn' : 'fail';
       if (checks.call === 'fail') {
         problems.push(res.status === 0 ? `no answer: “${res.message}”` : res.status >= 500 ? `server error ${res.status}` : `answered ${res.status}${res.message ? `: “${res.message}”` : ''}`);
       }
-      if (checks.call === 'warn') problems.push(`nothing found for the sample record (404${res.message ? `: “${res.message}”` : ''})`);
+      if (checks.call === 'warn') problems.push(nothingOnFile ? `nothing on file for the test customer (404: “${res.message}”)` : `nothing found for the sample record (404${res.message ? `: “${res.message}”` : ''})`);
       const who = role === 'admin' ? 'signed in as staff' : 'signed in as the customer';
       if (checks.call !== 'ok') evidence.call = evidenceFor(op, who, res);
       checks.speed = res.ms <= SLOW_MS ? 'ok' : 'fail';
